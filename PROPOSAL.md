@@ -1,8 +1,8 @@
-# The Week Call
+# Pickup
 
 **Track 4. Build It for Yourself.**
 
-The Week Call is an agent that phones you with your week already in mind, talks through what has to get done, and updates the calendar itself until it matches what you decided.
+Pickup is an agent that phones you with your week already in mind, talks through what has to get done, and updates the calendar itself until it matches what you decided.
 
 ## The problem
 
