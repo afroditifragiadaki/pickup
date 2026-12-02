@@ -4,18 +4,21 @@ Pickup is an agent that phones you with your week already in mind, talks through
 
 Track 4 project for Generative AI. The working proposal is in [PROPOSAL.md](PROPOSAL.md). How the call is built is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Run
+The server places the call, bridges the audio, and runs the calendar tools. Grok speaks. Twilio carries the audio. The backlog comes from Google Tasks, and the live calendar is Google Calendar.
 
-The server places the call, bridges the audio, and runs the calendar tools. Grok speaks. Twilio carries the audio.
+## Setup (once)
 
 1. `npm install`
-2. Copy `.env.example` to `.env` and fill it in. The xAI key, the Twilio voice number, and your own number are required before a call. Leave the Google fields until you connect the calendar.
-3. In Google Cloud, create an OAuth client and add the redirect `http://127.0.0.1:42813/callback`. Then `npm run auth` and approve calendar access. The token is written to `google-token.json`, which stays out of the repo.
-4. Edit `data/open-work.json` with the work that still needs a block.
-5. `npm start`
-6. Point a public tunnel at the server, for example `ngrok http 3000`, and set `PUBLIC_URL` to that origin with no path.
-7. Ring yourself with `curl -X POST http://127.0.0.1:3000/call`
+2. Copy `.env.example` to `.env` and fill it in: the xAI key, the Twilio SID/token, a Twilio **voice number you own** (trial numbers do not work — the account must be upgraded and the Trust Hub profile approved), your own number, and the Google OAuth client id/secret. `PUBLIC_URL` is filled in for you by `npm run dev`.
+3. In Google Cloud (one project): create an OAuth client with the redirect `http://127.0.0.1:42813/callback`, and **enable both the Calendar API and the Tasks API**. Then `npm run auth` and approve Calendar + Tasks. The token is written to `google-token.json`, which stays out of the repo.
+4. Authorize ngrok once: `ngrok config add-authtoken <your-token>`.
 
-`CALL_AT` is a local `HH:MM` that uses the same dial. `GET /health` reports which pieces are configured, without the secret values.
+## Demo day (every time)
 
-`npm test` covers the slot picker, the write guard, and the audio bridge. It does not place a call.
+1. `npm run dev` — starts ngrok, writes `PUBLIC_URL` into `.env`, and starts the server. Leave it running.
+2. (optional) `curl -s http://127.0.0.1:3000/health` — confirms xAI, Twilio, calendar, and `PUBLIC_URL` are all set, without printing secrets.
+3. Make sure you have a few incomplete items in Google Tasks (that is the backlog Pickup pitches).
+4. Ring yourself: `curl -X POST http://127.0.0.1:3000/call`. Your phone rings; talk through the week and Pickup updates the calendar as you agree to each change.
+5. Each call is logged to `data/calls/<id>.json` — both sides of the transcript, every tool call, and every calendar write.
+
+`CALL_AT` is a local `HH:MM` that uses the same dial on a schedule. `npm test` covers the slot picker, the write guard, the audio bridge, and the backlog filter — it does not place a call.
