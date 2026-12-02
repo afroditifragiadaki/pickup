@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { mediaStreamUrl } from "../src/config.js";
+import { createTranscript } from "../src/transcript.js";
 import { checkApply, shouldFire } from "../src/guard.js";
 import { interpretTwilio, interpretXai } from "../src/relay.js";
 import { findFreeSlot } from "../src/slots.js";
@@ -177,6 +181,38 @@ test("propose writes nothing, and apply writes only the agreed slot", async () =
   );
   assert.equal(deleted.wrote, true);
   assert.deepEqual(writes[1], { deleted: "evt_studio" });
+});
+
+test("the transcript records both sides, tool calls, and each write, and saves to a file", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pickup-calls-"));
+  try {
+    const t = createTranscript("CA_test", dir);
+    t.pickupSaid("Where do you want to start?");
+    t.userSaid("Put the problem set Thursday morning.");
+    t.toolCall("propose_change", { action: "add", title: "Problem set" });
+    t.toolResult("propose_change", { writes: false, say: "Thursday 8:00 to 9:00" });
+    t.toolCall("apply_change", { action: "add", agreed: true });
+    t.toolResult("apply_change", {
+      wrote: true,
+      action: "add",
+      title: "Problem set",
+      event_id: "evt_new",
+      say: "Thursday 8:00 to 9:00 is on the calendar.",
+    });
+    t.note("barge-in");
+
+    const file = t.save();
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.deepEqual(
+      saved.entries.map((e) => e.kind),
+      ["pickup", "user", "tool_call", "tool_result", "tool_call", "tool_result", "mutation", "note"],
+    );
+    const mutation = saved.entries.find((e) => e.kind === "mutation");
+    assert.equal(mutation.title, "Problem set");
+    assert.equal(mutation.say, "Thursday 8:00 to 9:00 is on the calendar.");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the media stream url is the public host over websockets", () => {

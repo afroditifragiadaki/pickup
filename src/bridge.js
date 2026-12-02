@@ -1,5 +1,6 @@
 import WebSocket from "ws";
 import { functionResultMessage, interpretTwilio, interpretXai } from "./relay.js";
+import { createTranscript } from "./transcript.js";
 
 export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
   const xai = new WebSocket(`${cfg.xaiUrl}?model=grok-voice-latest&reasoning.effort=none`, {
@@ -9,13 +10,34 @@ export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
   const state = { lastProposal: null };
   let toolChain = Promise.resolve();
   let closed = false;
+  let transcript = null;
 
   const finish = () => {
     if (closed) return;
     closed = true;
     if (xai.readyState === WebSocket.OPEN || xai.readyState === WebSocket.CONNECTING) xai.close();
     if (twilioWs.readyState === WebSocket.OPEN) twilioWs.close();
+    if (transcript) {
+      try {
+        console.log(`saved ${transcript.save()}`);
+      } catch (error) {
+        console.error(`transcript save failed: ${error.message}`);
+      }
+    }
     onClose?.();
+  };
+
+  const recordXai = (message) => {
+    if (!transcript) return;
+    if (message.type === "response.output_audio_transcript.done" && message.transcript) {
+      transcript.pickupSaid(message.transcript);
+    } else if (message.type === "conversation.item.input_audio_transcription.completed" && message.transcript) {
+      transcript.userSaid(message.transcript);
+    } else if (message.type === "input_audio_buffer.speech_started") {
+      transcript.note("barge-in");
+    } else if (message.type === "error") {
+      transcript.error(message.error?.message || "xai error");
+    }
   };
 
   const sendXai = (message) => {
@@ -28,7 +50,9 @@ export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
   const runTool = async (tool) => {
     const args = parseArgs(tool.arguments);
     console.log(`tool ${tool.name}`);
+    transcript?.toolCall(tool.name, args);
     const result = await tools.execute(tool.name, args, state);
+    transcript?.toolResult(tool.name, result);
     sendXai(functionResultMessage(tool.call_id, JSON.stringify(result)));
     sendXai({ type: "response.create" });
   };
@@ -47,7 +71,10 @@ export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
           instructions,
           voice: cfg.voice,
           audio: {
-            input: { format: { type: "audio/pcmu" } },
+            input: {
+              format: { type: "audio/pcmu" },
+              ...(cfg.transcribeInput ? { transcription: { model: cfg.transcribeModel } } : {}),
+            },
             output: { format: { type: "audio/pcmu" } },
           },
           turn_detection: { type: "server_vad" },
@@ -56,6 +83,7 @@ export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
       });
     }
     const effect = interpretXai(message, ctx);
+    recordXai(message);
     if (effect.log) console.log(effect.log);
     else if (message.type !== "response.output_audio.delta") console.log(message.type);
     for (const frame of effect.toTwilio) sendTwilio(frame);
@@ -70,6 +98,11 @@ export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
       message = JSON.parse(data.toString());
     } catch {
       return;
+    }
+    if (message.event === "start" && !transcript) {
+      const callSid = message.start?.callSid || message.start?.streamSid || `call-${Date.now()}`;
+      transcript = createTranscript(callSid, cfg.callsDir);
+      transcript.note("call-started");
     }
     const effect = interpretTwilio(message, ctx);
     if (effect.close) {
