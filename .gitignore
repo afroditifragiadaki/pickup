@@ -3,6 +3,7 @@
 !.env.example
 google-token.json
 client_secret*.json
+node_modules/
 .venv/
 __pycache__/
 *.pyc

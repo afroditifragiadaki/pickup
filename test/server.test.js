@@ -1,0 +1,186 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mediaStreamUrl } from "../src/config.js";
+import { checkApply, shouldFire } from "../src/guard.js";
+import { interpretTwilio, interpretXai } from "../src/relay.js";
+import { findFreeSlot } from "../src/slots.js";
+import { createTools } from "../src/tools.js";
+import { mediaStreamTwiml } from "../src/twiml.js";
+import { resolveDay, zonedDateTime } from "../src/time.js";
+
+const zone = "America/New_York";
+const now = new Date("2026-12-02T15:00:00.000Z");
+
+test("wall time in New York is five hours behind UTC in December", () => {
+  const morning = zonedDateTime("2026-12-03", "09:00", zone);
+  assert.equal(morning.toISOString(), "2026-12-03T14:00:00.000Z");
+});
+
+test("a weekday name resolves inside the coming week", () => {
+  assert.equal(resolveDay("thursday", now, zone), "2026-12-03");
+  assert.equal(resolveDay("wednesday", now, zone), "2026-12-02");
+});
+
+test("a busy hour moves the proposal to the next free hour", () => {
+  const slot = findFreeSlot({
+    events: [
+      {
+        start: zonedDateTime("2026-12-03", "09:00", zone),
+        end: zonedDateTime("2026-12-03", "10:00", zone),
+      },
+    ],
+    rangeStart: zonedDateTime("2026-12-03", "08:00", zone),
+    rangeEnd: zonedDateTime("2026-12-03", "12:00", zone),
+    durationMs: 60 * 60 * 1000,
+    preferredStart: zonedDateTime("2026-12-03", "09:00", zone),
+    preferredEnd: zonedDateTime("2026-12-03", "10:00", zone),
+  });
+  assert.equal(slot.moved, true);
+  assert.equal(slot.start.toISOString(), zonedDateTime("2026-12-03", "10:00", zone).toISOString());
+});
+
+test("an open requested slot is kept", () => {
+  const start = zonedDateTime("2026-12-03", "11:00", zone);
+  const end = zonedDateTime("2026-12-03", "12:00", zone);
+  const slot = findFreeSlot({
+    events: [],
+    rangeStart: zonedDateTime("2026-12-03", "08:00", zone),
+    rangeEnd: zonedDateTime("2026-12-03", "12:00", zone),
+    durationMs: 60 * 60 * 1000,
+    preferredStart: start,
+    preferredEnd: end,
+  });
+  assert.equal(slot.moved, false);
+  assert.equal(slot.start.toISOString(), start.toISOString());
+});
+
+test("apply refuses a write that was not agreed or not proposed", () => {
+  assert.equal(checkApply(null, { action: "add", agreed: true }).ok, false);
+  assert.equal(
+    checkApply(
+      { action: "add", start: "a", end: "b", event_id: null },
+      { action: "add", agreed: false, start: "a", end: "b" },
+    ).ok,
+    false,
+  );
+  assert.equal(
+    checkApply(
+      { action: "add", start: "a", end: "b", event_id: null },
+      { action: "add", agreed: true, start: "a", end: "b" },
+    ).ok,
+    true,
+  );
+  assert.equal(checkApply(null, { action: "delete", agreed: true, title: "Studio" }).ok, true);
+  assert.equal(checkApply(null, { action: "delete", agreed: true }).ok, false);
+});
+
+test("the schedule fires once per local day", () => {
+  assert.equal(shouldFire("09:00", "09:00", "", "2026-12-03"), true);
+  assert.equal(shouldFire("09:00", "09:00", "2026-12-03", "2026-12-03"), false);
+  assert.equal(shouldFire("09:01", "09:00", "", "2026-12-03"), false);
+});
+
+test("audio is forwarded only after the session is ready, and barge-in clears Twilio", () => {
+  const ctx = { streamSid: undefined, sessionReady: false, handled: new Set() };
+  interpretTwilio({ event: "start", start: { streamSid: "MZ1" } }, ctx);
+  const early = interpretTwilio({ event: "media", media: { track: "inbound", payload: "abc" } }, ctx);
+  assert.equal(early.toXai.length, 0);
+
+  const ready = interpretXai({ type: "session.updated" }, ctx);
+  assert.deepEqual(ready.toXai, [{ type: "response.create" }]);
+  const again = interpretXai({ type: "session.updated" }, ctx);
+  assert.equal(again.toXai.length, 0);
+
+  const audio = interpretTwilio({ event: "media", media: { track: "inbound", payload: "abc" } }, ctx);
+  assert.equal(audio.toXai[0].audio, "abc");
+
+  const spoken = interpretXai({ type: "response.output_audio.delta", delta: "xyz" }, ctx);
+  assert.equal(spoken.toTwilio[0].media.payload, "xyz");
+  const barge = interpretXai({ type: "input_audio_buffer.speech_started" }, ctx);
+  assert.equal(barge.toTwilio[0].event, "clear");
+});
+
+test("a function call is handed to the server once", () => {
+  const ctx = { streamSid: "MZ1", sessionReady: true, handled: new Set() };
+  const first = interpretXai(
+    {
+      type: "response.function_call_arguments.done",
+      name: "apply_change",
+      call_id: "call_1",
+      arguments: "{}",
+    },
+    ctx,
+  );
+  const second = interpretXai(
+    { type: "response.output_item.done", item: { type: "function_call", name: "apply_change", call_id: "call_1", arguments: "{}" } },
+    ctx,
+  );
+  assert.equal(first.tool.name, "apply_change");
+  assert.equal(second.tool, null);
+});
+
+test("propose writes nothing, and apply writes only the agreed slot", async () => {
+  const events = [
+    {
+      id: "evt_studio",
+      title: "Studio",
+      start: zonedDateTime("2026-12-03", "09:00", zone),
+      end: zonedDateTime("2026-12-03", "10:00", zone),
+      allDay: false,
+    },
+  ];
+  const writes = [];
+  const tools = createTools({
+    listEvents: async () => events,
+    createEvent: async (change) => {
+      writes.push(change);
+      return { id: "evt_new", title: change.title, start: new Date(change.start), end: new Date(change.end), allDay: false };
+    },
+    updateEvent: async () => {
+      throw new Error("update should not run");
+    },
+    deleteEvent: async (id) => writes.push({ deleted: id }),
+    listOpenWork: async () => [],
+    timeZone: zone,
+    now: () => now,
+  });
+  const state = { lastProposal: null };
+  const proposed = await tools.execute(
+    "propose_change",
+    { action: "add", title: "Problem set", day: "thursday", window: "morning", duration_minutes: 60 },
+    state,
+  );
+  assert.equal(proposed.writes, false);
+  assert.equal(writes.length, 0);
+  assert.match(proposed.say, /Thursday 8:00 to 9:00/);
+
+  const refused = await tools.execute(
+    "apply_change",
+    { action: "add", agreed: true, start: proposed.start, end: "nope" },
+    state,
+  );
+  assert.match(refused.error, /not the slot/);
+  assert.equal(writes.length, 0);
+
+  const written = await tools.execute(
+    "apply_change",
+    { action: "add", agreed: true, start: proposed.start, end: proposed.end },
+    state,
+  );
+  assert.equal(written.wrote, true);
+  assert.equal(writes[0].title, "Problem set");
+
+  const deleted = await tools.execute(
+    "apply_change",
+    { action: "delete", agreed: true, event_id: "evt_studio" },
+    state,
+  );
+  assert.equal(deleted.wrote, true);
+  assert.deepEqual(writes[1], { deleted: "evt_studio" });
+});
+
+test("the media stream url is the public host over websockets", () => {
+  const xml = mediaStreamTwiml(mediaStreamUrl({ publicUrl: "https://pickup.example" }));
+  assert.match(xml, /wss:\/\/pickup\.example\/media/);
+  assert.match(xml, /<Connect>/);
+});
