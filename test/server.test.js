@@ -6,6 +6,7 @@ import test from "node:test";
 import { mediaStreamUrl, twimlKey } from "../src/config.js";
 import { createTranscript } from "../src/transcript.js";
 import { checkApply, shouldFire } from "../src/guard.js";
+import { pendingOpenWork } from "../src/open-work.js";
 import { interpretTwilio, interpretXai } from "../src/relay.js";
 import { findFreeSlot } from "../src/slots.js";
 import { createTools } from "../src/tools.js";
@@ -112,6 +113,18 @@ test("streamSid is captured from the top level even if the start event was misse
   // And outbound audio now addresses that stream.
   const spoken = interpretXai({ type: "response.output_audio.delta", delta: "xyz" }, ctx);
   assert.equal(spoken.toTwilio[0]?.streamSid, "MZ9");
+});
+
+test("the backlog drops items already scheduled on the calendar", () => {
+  const openWork = [{ title: "Problem set", due: "Friday" }, { title: "Read the paper" }];
+  const events = [{ title: "Problem set", start: now, end: now }];
+  const pending = pendingOpenWork(openWork, events);
+  assert.deepEqual(
+    pending.map((i) => i.title),
+    ["Read the paper"],
+  );
+  // Nothing scheduled yet -> the whole backlog stands.
+  assert.equal(pendingOpenWork(openWork, []).length, 2);
 });
 
 test("a function call is handed to the server once", () => {

@@ -5,7 +5,7 @@ import { WebSocketServer } from "ws";
 import { calendarConfigured, createEvent, deleteEvent, listWeek, updateEvent } from "./calendar.js";
 import { bridgeCall } from "./bridge.js";
 import { config, mediaStreamUrl, missingDialConfig, twimlKey } from "./config.js";
-import { readOpenWork } from "./open-work.js";
+import { pendingOpenWork, readOpenWork } from "./open-work.js";
 import { localOrAllowed, placeCall } from "./place-call.js";
 import { buildInstructions } from "./prompt.js";
 import { startSchedule } from "./schedule.js";
@@ -101,7 +101,9 @@ wss.on("connection", async (ws) => {
   } catch (error) {
     calendarError = error.message;
   }
-  const openWork = readOpenWork(cfg.openWorkPath);
+  // Only surface backlog items not already on the calendar, so Pickup doesn't
+  // re-pitch work it already scheduled.
+  const openWork = pendingOpenWork(readOpenWork(cfg.openWorkPath), events);
   const instructions = buildInstructions({
     timeZone: cfg.timeZone,
     now: new Date(),
