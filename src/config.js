@@ -19,6 +19,7 @@ export function config() {
     callAt: process.env.CALL_AT || "",
     callSecret: process.env.CALL_SECRET || "",
     openWorkPath: process.env.OPEN_WORK_PATH || "data/open-work.json",
+    tasksListId: process.env.GOOGLE_TASKS_LIST || null,
     callsDir: process.env.CALLS_DIR || "data/calls",
     transcribeInput: process.env.TRANSCRIBE_INPUT !== "0",
     transcribeModel: process.env.TRANSCRIBE_MODEL || "grok-transcribe",

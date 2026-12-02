@@ -7,6 +7,7 @@ import { mediaStreamUrl, twimlKey } from "../src/config.js";
 import { createTranscript } from "../src/transcript.js";
 import { checkApply, shouldFire } from "../src/guard.js";
 import { pendingOpenWork } from "../src/open-work.js";
+import { tasksToOpenWork } from "../src/tasks.js";
 import { interpretTwilio, interpretXai } from "../src/relay.js";
 import { findFreeSlot } from "../src/slots.js";
 import { createTools } from "../src/tools.js";
@@ -113,6 +114,23 @@ test("streamSid is captured from the top level even if the start event was misse
   // And outbound audio now addresses that stream.
   const spoken = interpretXai({ type: "response.output_audio.delta", delta: "xyz" }, ctx);
   assert.equal(spoken.toTwilio[0]?.streamSid, "MZ9");
+});
+
+test("open Google Tasks map to backlog items and completed ones are dropped", () => {
+  const items = [
+    { title: "Write essay", status: "needsAction", due: "2026-12-04T00:00:00.000Z", notes: "two pages" },
+    { title: "Old thing", status: "completed" },
+    { title: "  Email the prof  ", status: "needsAction" },
+    { title: "", status: "needsAction" },
+  ];
+  const work = tasksToOpenWork(items);
+  assert.deepEqual(
+    work.map((w) => w.title),
+    ["Write essay", "Email the prof"],
+  );
+  assert.match(work[0].due, /2026-12-04/);
+  assert.equal(work[0].notes, "two pages");
+  assert.equal(work[1].due, null);
 });
 
 test("the backlog drops items already scheduled on the calendar", () => {

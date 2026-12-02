@@ -13,10 +13,13 @@ const auth = oauthClient(cfg);
 const url = auth.generateAuthUrl({
   access_type: "offline",
   prompt: "consent",
-  scope: ["https://www.googleapis.com/auth/calendar"],
+  scope: [
+    "https://www.googleapis.com/auth/calendar",
+    "https://www.googleapis.com/auth/tasks.readonly",
+  ],
 });
 
-console.log("Open this URL and approve calendar access:");
+console.log("Open this URL and approve Calendar and Tasks access:");
 console.log(url);
 console.log(`Waiting for the redirect on ${REDIRECT}`);
 
@@ -34,7 +37,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const { tokens } = await auth.getToken(code);
     fs.writeFileSync(cfg.googleTokenPath, JSON.stringify(tokens, null, 2), { mode: 0o600 });
-    res.writeHead(200, { "content-type": "text/plain" }).end("Pickup is connected to Google Calendar. You can close this tab.");
+    res.writeHead(200, { "content-type": "text/plain" }).end("Pickup is connected to Google Calendar and Tasks. You can close this tab.");
     console.log(`Saved ${cfg.googleTokenPath}`);
     server.close();
     process.exit(0);

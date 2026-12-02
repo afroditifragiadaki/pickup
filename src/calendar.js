@@ -70,6 +70,22 @@ export function oauthClient(cfg) {
   return new google.auth.OAuth2(cfg.googleClientId, cfg.googleClientSecret, REDIRECT);
 }
 
+// A ready-to-use authenticated OAuth client, shared by the Calendar and Tasks
+// APIs (both ride the same Google token). Refreshed tokens are saved back.
+export function authedClient(cfg) {
+  if (!calendarConfigured(cfg)) {
+    throw new Error("Google is not connected. Run npm run auth.");
+  }
+  const auth = oauthClient(cfg);
+  const saved = JSON.parse(fs.readFileSync(cfg.googleTokenPath, "utf8"));
+  auth.setCredentials(saved);
+  auth.on("tokens", (tokens) => {
+    const merged = { ...saved, ...tokens };
+    fs.writeFileSync(cfg.googleTokenPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
+  });
+  return auth;
+}
+
 export { REDIRECT };
 
 function normalize(event, timeZone) {
@@ -90,15 +106,5 @@ function normalize(event, timeZone) {
 }
 
 async function client(cfg) {
-  if (!calendarConfigured(cfg)) {
-    throw new Error("Google Calendar is not connected. Run npm run auth.");
-  }
-  const auth = oauthClient(cfg);
-  const saved = JSON.parse(fs.readFileSync(cfg.googleTokenPath, "utf8"));
-  auth.setCredentials(saved);
-  auth.on("tokens", (tokens) => {
-    const merged = { ...saved, ...tokens };
-    fs.writeFileSync(cfg.googleTokenPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
-  });
-  return google.calendar({ version: "v3", auth });
+  return google.calendar({ version: "v3", auth: authedClient(cfg) });
 }

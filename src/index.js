@@ -5,7 +5,8 @@ import { WebSocketServer } from "ws";
 import { calendarConfigured, createEvent, deleteEvent, listWeek, updateEvent } from "./calendar.js";
 import { bridgeCall } from "./bridge.js";
 import { config, mediaStreamUrl, missingDialConfig, twimlKey } from "./config.js";
-import { pendingOpenWork, readOpenWork } from "./open-work.js";
+import { pendingOpenWork } from "./open-work.js";
+import { loadOpenWork } from "./tasks.js";
 import { localOrAllowed, placeCall } from "./place-call.js";
 import { buildInstructions } from "./prompt.js";
 import { startSchedule } from "./schedule.js";
@@ -101,9 +102,9 @@ wss.on("connection", async (ws) => {
   } catch (error) {
     calendarError = error.message;
   }
-  // Only surface backlog items not already on the calendar, so Pickup doesn't
-  // re-pitch work it already scheduled.
-  const openWork = pendingOpenWork(readOpenWork(cfg.openWorkPath), events);
+  // Backlog comes from Google Tasks (file fallback), minus anything already on
+  // the calendar, so Pickup doesn't re-pitch work it already scheduled.
+  const openWork = pendingOpenWork(await loadOpenWork(cfg), events);
   const instructions = buildInstructions({
     timeZone: cfg.timeZone,
     now: new Date(),
@@ -116,7 +117,7 @@ wss.on("connection", async (ws) => {
     createEvent: (change) => createEvent(cfg, change),
     updateEvent: (change) => updateEvent(cfg, change),
     deleteEvent: (eventId) => deleteEvent(cfg, eventId),
-    listOpenWork: async () => readOpenWork(cfg.openWorkPath),
+    listOpenWork: async () => loadOpenWork(cfg),
     timeZone: cfg.timeZone,
   });
   console.log("call connected");
