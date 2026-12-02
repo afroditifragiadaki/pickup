@@ -189,7 +189,7 @@ test("propose writes nothing, and apply writes only the agreed slot", async () =
     timeZone: zone,
     now: () => now,
   });
-  const state = { lastProposal: null };
+  const state = { proposals: [] };
   const proposed = await tools.execute(
     "propose_change",
     { action: "add", title: "Problem set", day: "thursday", window: "morning", duration_minutes: 60 },
@@ -254,6 +254,40 @@ test("the transcript records both sides, tool calls, and each write, and saves t
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("several proposals can be applied in one batch, and a re-apply is refused", async () => {
+  const writes = [];
+  const tools = createTools({
+    listEvents: async () => [],
+    createEvent: async (change) => {
+      writes.push(change.title);
+      return { id: `e${writes.length}`, title: change.title, start: new Date(change.start), end: new Date(change.end), allDay: false };
+    },
+    updateEvent: async () => {
+      throw new Error("update should not run");
+    },
+    deleteEvent: async () => {},
+    listOpenWork: async () => [],
+    timeZone: zone,
+    now: () => now,
+  });
+  const state = { proposals: [] };
+  const a = await tools.execute("propose_change", { action: "add", title: "A", day: "thursday", window: "morning", duration_minutes: 60 }, state);
+  const b = await tools.execute("propose_change", { action: "add", title: "B", day: "friday", window: "morning", duration_minutes: 60 }, state);
+
+  // Apply the first proposal even though B was proposed last — the old single-slot
+  // guard would have refused this.
+  const wroteA = await tools.execute("apply_change", { action: "add", agreed: true, start: a.start, end: a.end }, state);
+  const wroteB = await tools.execute("apply_change", { action: "add", agreed: true, start: b.start, end: b.end }, state);
+  assert.equal(wroteA.wrote, true);
+  assert.equal(wroteB.wrote, true);
+  assert.deepEqual(writes, ["A", "B"]);
+
+  // Re-applying an already-written proposal is refused, so a retry does not duplicate.
+  const again = await tools.execute("apply_change", { action: "add", agreed: true, start: a.start, end: a.end }, state);
+  assert.ok(again.error);
+  assert.equal(writes.length, 2);
 });
 
 test("the twiml key is stable per auth token, differs across tokens, and hides the token", () => {

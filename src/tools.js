@@ -165,7 +165,11 @@ async function propose(args, state, { listEvents, timeZone, now }) {
 }
 
 async function apply(args, state, deps) {
-  const decision = checkApply(state.lastProposal, args);
+  // Match this write to one of the outstanding proposals by its start time, so a
+  // batch ("write all three") applies each to the right proposal instead of only
+  // the most recent one. checkApply still validates agreement and exact hours.
+  const proposal = args.action === "delete" ? null : findProposal(state, args);
+  const decision = checkApply(proposal, args);
   if (!decision.ok) return { error: decision.error };
 
   if (args.action === "delete") {
@@ -173,12 +177,10 @@ async function apply(args, state, deps) {
     const eventId = resolveDeleteId(events, args);
     if (eventId.error) return eventId;
     await deps.deleteEvent(eventId);
-    state.lastProposal = null;
     const match = events.find((event) => event.id === eventId);
     return { wrote: true, action: "delete", title: match?.title || args.title, say: `Removed ${match?.title || args.title}.` };
   }
 
-  const proposal = state.lastProposal;
   const change = {
     title: proposal.title,
     eventId: proposal.event_id,
@@ -186,7 +188,9 @@ async function apply(args, state, deps) {
     end: proposal.end,
   };
   const written = args.action === "add" ? await deps.createEvent(change) : await deps.updateEvent(change);
-  state.lastProposal = null;
+  // Drop the applied proposal so re-applying it (a retry) is refused rather than
+  // writing a duplicate.
+  forget(state, proposal);
   return {
     wrote: true,
     action: args.action,
@@ -212,13 +216,31 @@ function ceilTo(date, minutes) {
   return new Date(Math.ceil(date.getTime() / ms) * ms);
 }
 
+function findProposal(state, args) {
+  const list = state.proposals || [];
+  // Start time keys a proposal (checkApply then verifies the end and action).
+  return list.find((p) => p.action === args.action && p.start === args.start) || null;
+}
+
+function forget(state, proposal) {
+  if (state.proposals) state.proposals = state.proposals.filter((p) => p !== proposal);
+}
+
 function remember(state, proposal) {
-  state.lastProposal = {
+  const entry = {
     action: proposal.action,
     title: proposal.title,
     event_id: proposal.event_id,
     start: proposal.start,
     end: proposal.end,
   };
+  if (!Array.isArray(state.proposals)) state.proposals = [];
+  // Replace any earlier proposal for the same slot, then keep this one. Cap the
+  // list so a long call can't grow it without bound.
+  state.proposals = state.proposals.filter(
+    (p) => !(p.action === entry.action && p.start === entry.start && p.end === entry.end),
+  );
+  state.proposals.push(entry);
+  if (state.proposals.length > 24) state.proposals = state.proposals.slice(-24);
   return { writes: false, ...proposal };
 }

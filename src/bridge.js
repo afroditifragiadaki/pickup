@@ -7,7 +7,7 @@ export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
     headers: { Authorization: `Bearer ${cfg.xaiKey}` },
   });
   const ctx = { streamSid: undefined, sessionReady: false, handled: new Set() };
-  const state = { lastProposal: null };
+  const state = { proposals: [] };
   let toolChain = Promise.resolve();
   let closed = false;
   let transcript = null;
