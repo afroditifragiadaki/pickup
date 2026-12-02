@@ -1,6 +1,11 @@
 export function interpretTwilio(message, ctx) {
+  // Twilio puts streamSid at the top level of every message (start and each
+  // media frame). Capture it from whatever arrives first, so outbound audio can
+  // be addressed even if the start event was missed (e.g. it arrived before the
+  // socket's message handler was attached).
+  if (message.streamSid && !ctx.streamSid) ctx.streamSid = message.streamSid;
   if (message.event === "start") {
-    ctx.streamSid = message.start?.streamSid;
+    ctx.streamSid = message.start?.streamSid || message.streamSid || ctx.streamSid;
     return { toXai: [], close: false };
   }
   if (message.event === "stop") {

@@ -104,6 +104,16 @@ test("audio is forwarded only after the session is ready, and barge-in clears Tw
   assert.equal(barge.toTwilio[0].event, "clear");
 });
 
+test("streamSid is captured from the top level even if the start event was missed", () => {
+  const ctx = { streamSid: undefined, sessionReady: true, handled: new Set() };
+  // No start event (it was dropped); the first media frame still carries streamSid.
+  interpretTwilio({ event: "media", streamSid: "MZ9", media: { track: "inbound", payload: "abc" } }, ctx);
+  assert.equal(ctx.streamSid, "MZ9");
+  // And outbound audio now addresses that stream.
+  const spoken = interpretXai({ type: "response.output_audio.delta", delta: "xyz" }, ctx);
+  assert.equal(spoken.toTwilio[0]?.streamSid, "MZ9");
+});
+
 test("a function call is handed to the server once", () => {
   const ctx = { streamSid: "MZ1", sessionReady: true, handled: new Set() };
   const first = interpretXai(

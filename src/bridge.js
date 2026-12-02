@@ -99,12 +99,14 @@ export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
     } catch {
       return;
     }
-    if (message.event === "start" && !transcript) {
-      const callSid = message.start?.callSid || message.start?.streamSid || `call-${Date.now()}`;
-      transcript = createTranscript(callSid, cfg.callsDir);
+    const effect = interpretTwilio(message, ctx);
+    // Create the transcript as soon as the stream id is known. The start event
+    // (which carries callSid) can be missed, so fall back to streamSid, which
+    // every media frame carries — otherwise nothing is logged.
+    if (!transcript && ctx.streamSid) {
+      transcript = createTranscript(message.start?.callSid || ctx.streamSid, cfg.callsDir);
       transcript.note("call-started");
     }
-    const effect = interpretTwilio(message, ctx);
     if (effect.close) {
       finish();
       return;
