@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { mediaStreamUrl } from "../src/config.js";
+import { mediaStreamUrl, twimlKey } from "../src/config.js";
 import { createTranscript } from "../src/transcript.js";
 import { checkApply, shouldFire } from "../src/guard.js";
 import { interpretTwilio, interpretXai } from "../src/relay.js";
@@ -213,6 +213,16 @@ test("the transcript records both sides, tool calls, and each write, and saves t
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the twiml key is stable per auth token, differs across tokens, and hides the token", () => {
+  const a = twimlKey({ twilio: { token: "tokenA" } });
+  const b = twimlKey({ twilio: { token: "tokenA" } });
+  const c = twimlKey({ twilio: { token: "tokenB" } });
+  assert.equal(a, b); // same token -> same key, so place-call and /twiml agree
+  assert.notEqual(a, c); // different token -> different key
+  assert.doesNotMatch(a, /tokenA/); // the raw token never appears in the key
+  assert.equal(a.length, 32);
 });
 
 test("the media stream url is the public host over websockets", () => {

@@ -1,4 +1,5 @@
 import "dotenv/config";
+import crypto from "node:crypto";
 
 export function config() {
   return {
@@ -38,6 +39,16 @@ export function missingDialConfig(cfg) {
   if (!cfg.twilio.from) missing.push("TWILIO_PHONE_NUMBER");
   if (!cfg.userPhone) missing.push("USER_PHONE_NUMBER");
   return missing;
+}
+
+// A secret for the /twiml webhook. Twilio does not sign the initial voice
+// webhook for an API-initiated outbound call, so we can't verify it by
+// signature. Instead we put this key in the URL we hand Twilio; only Twilio
+// gets that URL back, so a request carrying the key is from our own call.
+// Derived from the auth token (never the token itself) so no extra env is
+// needed and the raw token never appears in a URL or a log.
+export function twimlKey(cfg) {
+  return crypto.createHash("sha256").update(`pickup-twiml:${cfg.twilio.token}`).digest("hex").slice(0, 32);
 }
 
 export function mediaStreamUrl(cfg) {

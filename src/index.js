@@ -4,13 +4,13 @@ import twilio from "twilio";
 import { WebSocketServer } from "ws";
 import { calendarConfigured, createEvent, deleteEvent, listWeek, updateEvent } from "./calendar.js";
 import { bridgeCall } from "./bridge.js";
-import { config, mediaStreamUrl, missingDialConfig } from "./config.js";
+import { config, mediaStreamUrl, missingDialConfig, twimlKey } from "./config.js";
 import { readOpenWork } from "./open-work.js";
 import { localOrAllowed, placeCall } from "./place-call.js";
 import { buildInstructions } from "./prompt.js";
 import { startSchedule } from "./schedule.js";
 import { createTools } from "./tools.js";
-import { mediaStreamTwiml } from "./twiml.js";
+import { diagnosticTwiml, mediaStreamTwiml } from "./twiml.js";
 
 const cfg = config();
 let lineBusy = false;
@@ -37,11 +37,22 @@ app.post("/twiml", (req, res) => {
     res.status(500).type("text/plain").send("PUBLIC_URL is not set");
     return;
   }
-  if (!twilioRequestOk(req, "/twiml")) {
+  if (!twimlRequestOk(req)) {
     res.status(403).type("text/plain").send("Invalid Twilio signature");
     return;
   }
-  res.type("text/xml").send(mediaStreamTwiml(mediaStreamUrl(cfg)));
+  if (process.env.TWIML_DIAGNOSTIC === "1") {
+    res.type("text/xml").send(diagnosticTwiml());
+    return;
+  }
+  res.type("text/xml").send(mediaStreamTwiml(mediaStreamUrl(cfg), `${cfg.publicUrl}/stream-status`));
+});
+
+// Twilio <Stream> status callbacks — including stream-error, which tells us why
+// a Media Stream failed to connect. Logged for diagnosis; no signature required.
+app.post("/stream-status", (req, res) => {
+  console.log("stream-status:", JSON.stringify(req.body));
+  res.sendStatus(204);
 });
 
 app.post("/call-status", (req, res) => {
@@ -156,6 +167,16 @@ function markBusy() {
 function markFree() {
   lineBusy = false;
   clearTimeout(busyTimer);
+}
+
+// The /twiml webhook can't be verified by signature (Twilio doesn't sign the
+// initial voice webhook of an API-initiated outbound call), so accept it when
+// it carries our secret key, or when a signature does validate, or when the
+// dev skip flag is set.
+function twimlRequestOk(req) {
+  if (cfg.skipTwilioSignature) return true;
+  if (req.query?.key && req.query.key === twimlKey(cfg)) return true;
+  return twilioRequestOk(req, "/twiml");
 }
 
 function twilioRequestOk(req, path) {
