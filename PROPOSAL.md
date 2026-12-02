@@ -42,7 +42,9 @@ Wellhub has a Booking API for gyms, not for members. There is no member token an
 
 ## How it gets built
 
-A small Python server holds the tools: read the week, list what still needs time, propose a change, apply a change. Twilio places the call. A live voice model runs the conversation, with barge-in, and can touch the calendar only through those tools.
+Details are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+A small Node server holds the tools and the audio bridge: read the week, list what still needs time, propose a change, apply a change. Twilio places the call and streams the raw audio. Grok realtime voice runs the conversation, with barge-in, and can touch the calendar only through those tools. Twilio does not transcribe.
 
 Credentials stay in an environment file. They never go in the deck or the repo.
 
