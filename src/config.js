@@ -8,7 +8,7 @@ export function config() {
     publicUrl: (process.env.PUBLIC_URL || "").replace(/\/$/, ""),
     xaiKey: process.env.XAI_API_KEY || "",
     xaiUrl: process.env.XAI_REALTIME_URL || "wss://api.x.ai/v1/realtime",
-    voice: process.env.GROK_VOICE || "ara",
+    voice: process.env.GROK_VOICE || "leo",
     twilio: {
       sid: process.env.TWILIO_ACCOUNT_SID || "",
       token: process.env.TWILIO_AUTH_TOKEN || "",
