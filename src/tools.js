@@ -38,6 +38,30 @@ export const toolDefinitions = [
   },
   {
     type: "function",
+    name: "remember",
+    description:
+      "Save something lasting about this person so future calls already know it: their name, when they wake or do their best work, a goal, a standing preference. Not for one-off scheduling in this call — only things true next week too.",
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        category: {
+          type: "string",
+          enum: ["identity", "rhythm", "preference", "goal", "fact"],
+          description: "identity/rhythm/preference set one attribute (give key); goal/fact add to a list.",
+        },
+        key: {
+          type: "string",
+          description:
+            "For identity/rhythm/preference, which attribute: e.g. name, role, pronouns, wakeTime, bedtime, deepWork, fadesAfter, tone, scheduling, avoid.",
+        },
+        value: { type: "string", description: "The thing to remember, in plain words." },
+      },
+      required: ["category", "value"],
+    },
+  },
+  {
+    type: "function",
     name: "apply_change",
     description:
       "Write the one change they just agreed to. Set agreed to true only after a clear yes. A delete also needs the event id or its exact title.",
@@ -57,13 +81,14 @@ export const toolDefinitions = [
   },
 ];
 
-export function createTools({ listEvents, createEvent, updateEvent, deleteEvent, listOpenWork, timeZone, now = () => new Date() }) {
+export function createTools({ listEvents, createEvent, updateEvent, deleteEvent, listOpenWork, saveMemory, timeZone, now = () => new Date() }) {
   return {
     definitions: toolDefinitions,
     async execute(name, args, state) {
       try {
         if (name === "read_week") return await readWeek(listEvents, timeZone);
         if (name === "list_open_work") return { items: await listOpenWork() };
+        if (name === "remember") return await rememberFact(args, saveMemory);
         if (name === "propose_change") return await propose(args, state, { listEvents, timeZone, now });
         if (name === "apply_change") {
           return await apply(args, state, { listEvents, createEvent, updateEvent, deleteEvent, timeZone });
@@ -74,6 +99,14 @@ export function createTools({ listEvents, createEvent, updateEvent, deleteEvent,
       }
     },
   };
+}
+
+async function rememberFact(args, saveMemory) {
+  if (typeof saveMemory !== "function") return { error: "Memory is not available." };
+  const value = String(args?.value ?? "").trim();
+  if (!value) return { error: "Nothing to remember." };
+  const saved = await saveMemory({ category: args.category, key: args.key, value });
+  return { saved: true, category: args.category, key: args.key || null, say: "Got it, noted." };
 }
 
 async function readWeek(listEvents, timeZone) {

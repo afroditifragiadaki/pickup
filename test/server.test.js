@@ -14,6 +14,8 @@ import { findFreeSlot } from "../src/slots.js";
 import { createTools } from "../src/tools.js";
 import { mediaStreamTwiml } from "../src/twiml.js";
 import { formatRange, resolveDay, zonedDateTime } from "../src/time.js";
+import { buildInstructions } from "../src/prompt.js";
+import { applyMemory, emptyProfile, formatProfile, loadProfile, profileThin, saveProfile } from "../src/profile.js";
 
 const zone = "America/New_York";
 const now = new Date("2026-12-02T15:00:00.000Z");
@@ -507,4 +509,107 @@ test("the media stream url is the public host over websockets", () => {
   const xml = mediaStreamTwiml(mediaStreamUrl({ publicUrl: "https://pickup.example" }));
   assert.match(xml, /wss:\/\/pickup\.example\/media/);
   assert.match(xml, /<Connect>/);
+});
+
+test("applyMemory sets flat attributes and appends list items, skipping duplicates", () => {
+  let p = emptyProfile();
+  p = applyMemory(p, { category: "identity", key: "name", value: "Afroditi" });
+  p = applyMemory(p, { category: "rhythm", key: "wakeTime", value: "7 AM" });
+  p = applyMemory(p, { category: "preference", key: "tone", value: "blunt" });
+  p = applyMemory(p, { category: "goal", value: "finish the thesis" });
+  p = applyMemory(p, { category: "fact", value: "has a dog named Rex" });
+  // Same goal said again (different casing/spacing) is not stored twice.
+  p = applyMemory(p, { category: "goal", value: "Finish the   thesis" });
+
+  assert.equal(p.identity.name, "Afroditi");
+  assert.equal(p.rhythm.wakeTime, "7 AM");
+  assert.equal(p.preferences.tone, "blunt");
+  assert.equal(p.goals.length, 1);
+  assert.equal(p.goals[0].text, "finish the thesis");
+  assert.equal(p.facts[0].text, "has a dog named Rex");
+  // An empty value, or a flat category with no key, changes nothing.
+  assert.deepEqual(applyMemory(p, { category: "identity", key: "name", value: "  " }).identity, p.identity);
+  assert.deepEqual(applyMemory(p, { category: "rhythm", value: "no key" }).rhythm, p.rhythm);
+});
+
+test("profileThin is true until we know who they are plus a rhythm or a goal", () => {
+  assert.equal(profileThin(emptyProfile()), true);
+  const nameOnly = applyMemory(emptyProfile(), { category: "identity", key: "name", value: "Afroditi" });
+  assert.equal(profileThin(nameOnly), true); // a bare name isn't enough
+  const withGoal = applyMemory(nameOnly, { category: "goal", value: "ship Pickup" });
+  assert.equal(profileThin(withGoal), false);
+  const withRhythm = applyMemory(nameOnly, { category: "rhythm", key: "wakeTime", value: "7 AM" });
+  assert.equal(profileThin(withRhythm), false);
+});
+
+test("formatProfile renders known fields and says so when nothing is known", () => {
+  assert.match(formatProfile(emptyProfile()), /haven't learned/i);
+  let p = applyMemory(emptyProfile(), { category: "identity", key: "name", value: "Afroditi" });
+  p = applyMemory(p, { category: "rhythm", key: "wakeTime", value: "7 AM" });
+  p = applyMemory(p, { category: "rhythm", key: "fadesAfter", value: "9 PM" });
+  p = applyMemory(p, { category: "goal", value: "finish the thesis" });
+  const text = formatProfile(p);
+  assert.match(text, /Name: Afroditi/);
+  assert.match(text, /wakes around 7 AM/);
+  assert.match(text, /fades after 9 PM/);
+  assert.match(text, /Goals: finish the thesis/);
+});
+
+test("the profile round-trips to disk and normalizes a partial file", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pickup-profile-"));
+  try {
+    const cfg = { profilePath: path.join(dir, "profile.json") };
+    assert.deepEqual(loadProfile(cfg), emptyProfile()); // missing file -> empty
+    const p = applyMemory(emptyProfile(), { category: "identity", key: "name", value: "Afroditi" });
+    saveProfile(cfg, p);
+    const back = loadProfile(cfg);
+    assert.equal(back.identity.name, "Afroditi");
+    assert.ok(Array.isArray(back.goals) && Array.isArray(back.facts));
+    // A hand-written partial file still loads into the full shape.
+    fs.writeFileSync(cfg.profilePath, JSON.stringify({ identity: { name: "Partial" } }));
+    const normalized = loadProfile(cfg);
+    assert.equal(normalized.identity.name, "Partial");
+    assert.deepEqual(normalized.goals, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the remember tool saves through its dep and refuses an empty value", async () => {
+  const saved = [];
+  const tools = createTools({
+    listEvents: async () => [],
+    createEvent: async () => ({}),
+    updateEvent: async () => ({}),
+    deleteEvent: async () => {},
+    listOpenWork: async () => [],
+    saveMemory: async (memory) => {
+      saved.push(memory);
+      return { ok: true };
+    },
+    timeZone: zone,
+  });
+  const ok = await tools.execute("remember", { category: "rhythm", key: "wakeTime", value: "7 AM" }, {});
+  assert.equal(ok.saved, true);
+  assert.deepEqual(saved[0], { category: "rhythm", key: "wakeTime", value: "7 AM" });
+
+  const empty = await tools.execute("remember", { category: "fact", value: "   " }, {});
+  assert.ok(empty.error);
+  assert.equal(saved.length, 1); // nothing saved for the empty value
+});
+
+test("buildInstructions folds the profile in and tells the agent to remember lasting facts", () => {
+  let profile = applyMemory(emptyProfile(), { category: "identity", key: "name", value: "Afroditi" });
+  profile = applyMemory(profile, { category: "rhythm", key: "wakeTime", value: "7 AM" });
+  const text = buildInstructions({
+    timeZone: zone,
+    now,
+    events: [],
+    openWork: [],
+    profile,
+  });
+  assert.match(text, /What you know about them:/);
+  assert.match(text, /Name: Afroditi/);
+  assert.match(text, /wakes around 7 AM/);
+  assert.match(text, /call remember/i);
 });
