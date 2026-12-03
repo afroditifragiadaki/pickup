@@ -3,6 +3,7 @@ import express from "express";
 import twilio from "twilio";
 import { WebSocketServer } from "ws";
 import { calendarConfigured, createEvent, deleteEvent, listWeek, updateEvent } from "./calendar.js";
+import { canvasConfigured } from "./canvas.js";
 import { bridgeCall } from "./bridge.js";
 import { config, mediaStreamUrl, missingDialConfig, twimlKey } from "./config.js";
 import { pendingOpenWork } from "./open-work.js";
@@ -28,6 +29,7 @@ app.get("/health", (_req, res) => {
     xai: Boolean(cfg.xaiKey),
     publicUrl: Boolean(cfg.publicUrl),
     calendar: calendarConfigured(cfg),
+    canvas: canvasConfigured(cfg),
     schedule: cfg.callAt || null,
     lineBusy,
   });
@@ -102,8 +104,8 @@ wss.on("connection", async (ws) => {
   } catch (error) {
     calendarError = error.message;
   }
-  // Backlog comes from Google Tasks (file fallback), minus anything already on
-  // the calendar, so Pickup doesn't re-pitch work it already scheduled.
+  // Backlog comes from Google Tasks + Canvas deadlines (file fallback), minus
+  // anything already on the calendar, so Pickup doesn't re-pitch scheduled work.
   const openWork = pendingOpenWork(await loadOpenWork(cfg), events);
   const instructions = buildInstructions({
     timeZone: cfg.timeZone,
@@ -117,7 +119,7 @@ wss.on("connection", async (ws) => {
     createEvent: (change) => createEvent(cfg, change),
     updateEvent: (change) => updateEvent(cfg, change),
     deleteEvent: (eventId) => deleteEvent(cfg, eventId),
-    listOpenWork: async () => loadOpenWork(cfg),
+    listOpenWork: async () => pendingOpenWork(await loadOpenWork(cfg), await listWeek(cfg)),
     timeZone: cfg.timeZone,
   });
   console.log("call connected");

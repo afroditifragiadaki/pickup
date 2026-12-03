@@ -33,7 +33,7 @@ It may move an event, add a block, or shorten one. It asks when a time is fuzzy.
 ## What it already knows
 
 - **Google Calendar** is the week as it already exists.
-- **Deadlines and open work** are the things that still need a block. School deadlines are one input. So is a short list of anything else you owe that has no time yet.
+- **Deadlines and open work** are the things that still need a block. School deadlines come from Canvas LMS. Other open work comes from Google Tasks.
 - **The call itself.** Constraints you say out loud become part of how it plans the rest of the week.
 
 ## Parked
