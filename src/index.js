@@ -9,8 +9,8 @@ import { config, mediaStreamUrl, missingDialConfig, twimlKey } from "./config.js
 import { pendingOpenWork } from "./open-work.js";
 import { loadOpenWork, syncCanvasToTasks } from "./tasks.js";
 import { localOrAllowed, placeCall } from "./place-call.js";
-import { buildInstructions } from "./prompt.js";
-import { applyMemory, loadProfile, saveProfile } from "./profile.js";
+import { buildInstructions, buildOnboarding } from "./prompt.js";
+import { applyMemory, loadProfile, profileThin, saveProfile } from "./profile.js";
 import { startSchedule } from "./schedule.js";
 import { createTools } from "./tools.js";
 import { diagnosticTwiml, mediaStreamTwiml } from "./twiml.js";
@@ -109,14 +109,20 @@ wss.on("connection", async (ws) => {
   // anything already on the calendar, so Pickup doesn't re-pitch scheduled work.
   const openWork = pendingOpenWork(await loadOpenWork(cfg), events);
   const profile = loadProfile(cfg);
-  const instructions = buildInstructions({
-    timeZone: cfg.timeZone,
-    now: new Date(),
-    events,
-    openWork,
-    profile,
-    calendarError,
-  });
+  // First time out, before we know them, run the get-to-know-you call instead of
+  // the weekly sort — the agent learns and fills the profile for every call after.
+  const onboarding = profileThin(profile);
+  const instructions = onboarding
+    ? buildOnboarding({ timeZone: cfg.timeZone, now: new Date(), profile })
+    : buildInstructions({
+        timeZone: cfg.timeZone,
+        now: new Date(),
+        events,
+        openWork,
+        profile,
+        calendarError,
+      });
+  if (onboarding) console.log("onboarding call (profile is thin)");
   const tools = createTools({
     listEvents: () => listWeek(cfg),
     createEvent: (change) => createEvent(cfg, change),

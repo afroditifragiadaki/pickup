@@ -14,7 +14,7 @@ import { findFreeSlot } from "../src/slots.js";
 import { createTools } from "../src/tools.js";
 import { mediaStreamTwiml } from "../src/twiml.js";
 import { formatRange, resolveDay, zonedDateTime } from "../src/time.js";
-import { buildInstructions } from "../src/prompt.js";
+import { buildInstructions, buildOnboarding } from "../src/prompt.js";
 import { applyMemory, emptyProfile, formatProfile, loadProfile, profileThin, saveProfile } from "../src/profile.js";
 
 const zone = "America/New_York";
@@ -612,4 +612,35 @@ test("buildInstructions folds the profile in and tells the agent to remember las
   assert.match(text, /Name: Afroditi/);
   assert.match(text, /wakes around 7 AM/);
   assert.match(text, /call remember/i);
+});
+
+test("buildOnboarding runs a get-to-know-you interview and does not schedule", () => {
+  const text = buildOnboarding({ timeZone: zone, now, profile: emptyProfile() });
+  // It covers the essentials the cold-start call is for.
+  assert.match(text, /name/i);
+  assert.match(text, /goal/i);
+  assert.match(text, /wake/i);
+  assert.match(text, /remember/i);
+  // It is explicitly a meet-you call, not a scheduling one.
+  assert.match(text, /first (real )?call/i);
+  assert.match(text, /don't schedule|not .*schedul/i);
+  // No weekly-sort sections leak in.
+  assert.doesNotMatch(text, /Open work:/);
+  assert.doesNotMatch(text, /Week:/);
+});
+
+test("onboarding routing: a thin profile gets the interview, a filled one gets the weekly sort", () => {
+  // Mirrors index.js: profileThin() picks the prompt.
+  const pick = (profile) =>
+    profileThin(profile)
+      ? buildOnboarding({ timeZone: zone, now, profile })
+      : buildInstructions({ timeZone: zone, now, events: [], openWork: [], profile });
+
+  assert.match(pick(emptyProfile()), /first (real )?call/i);
+
+  let filled = applyMemory(emptyProfile(), { category: "identity", key: "name", value: "Afroditi" });
+  filled = applyMemory(filled, { category: "goal", value: "ship Pickup" });
+  const weekly = pick(filled);
+  assert.match(weekly, /sort out their week/i);
+  assert.doesNotMatch(weekly, /first real call/i);
 });
