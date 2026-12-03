@@ -19,6 +19,7 @@ export function config() {
     callAt: process.env.CALL_AT || "",
     callSecret: process.env.CALL_SECRET || "",
     openWorkPath: process.env.OPEN_WORK_PATH || "data/open-work.json",
+    profilePath: process.env.PROFILE_PATH || "data/profile.json",
     tasksListId: process.env.GOOGLE_TASKS_LIST || null,
     canvasBaseUrl: (process.env.CANVAS_BASE_URL || "").replace(/\/$/, ""),
     canvasToken: process.env.CANVAS_ACCESS_TOKEN || "",

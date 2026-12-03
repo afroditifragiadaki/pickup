@@ -10,6 +10,7 @@ import { pendingOpenWork } from "./open-work.js";
 import { loadOpenWork, syncCanvasToTasks } from "./tasks.js";
 import { localOrAllowed, placeCall } from "./place-call.js";
 import { buildInstructions } from "./prompt.js";
+import { applyMemory, loadProfile, saveProfile } from "./profile.js";
 import { startSchedule } from "./schedule.js";
 import { createTools } from "./tools.js";
 import { diagnosticTwiml, mediaStreamTwiml } from "./twiml.js";
@@ -107,11 +108,13 @@ wss.on("connection", async (ws) => {
   // Backlog comes from Google Tasks + Canvas deadlines (file fallback), minus
   // anything already on the calendar, so Pickup doesn't re-pitch scheduled work.
   const openWork = pendingOpenWork(await loadOpenWork(cfg), events);
+  const profile = loadProfile(cfg);
   const instructions = buildInstructions({
     timeZone: cfg.timeZone,
     now: new Date(),
     events,
     openWork,
+    profile,
     calendarError,
   });
   const tools = createTools({
@@ -120,6 +123,7 @@ wss.on("connection", async (ws) => {
     updateEvent: (change) => updateEvent(cfg, change),
     deleteEvent: (eventId) => deleteEvent(cfg, eventId),
     listOpenWork: async () => pendingOpenWork(await loadOpenWork(cfg), await listWeek(cfg)),
+    saveMemory: (memory) => rememberToProfile(memory),
     timeZone: cfg.timeZone,
   });
   console.log("call connected");
@@ -160,6 +164,22 @@ async function dial() {
   } catch (error) {
     markFree();
     throw error;
+  }
+}
+
+// Persist one thing the agent chose to remember mid-call. Re-read from disk each
+// time (rather than mutating the snapshot loaded when the call began) so several
+// writes in one call build on each other instead of clobbering. Best-effort: a
+// write failure is logged, never thrown back into the call.
+function rememberToProfile(memory) {
+  try {
+    const updated = applyMemory(loadProfile(cfg), memory);
+    saveProfile(cfg, updated);
+    console.log(`remembered ${memory.category}${memory.key ? `.${memory.key}` : ""}`);
+    return { ok: true };
+  } catch (error) {
+    console.error(`remember failed: ${error.message}`);
+    return { ok: false };
   }
 }
 
