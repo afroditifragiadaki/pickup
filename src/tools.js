@@ -53,7 +53,7 @@ export const toolDefinitions = [
         key: {
           type: "string",
           description:
-            "For identity/rhythm/preference, which attribute: e.g. name, role, pronouns, wakeTime, bedtime, deepWork, fadesAfter, tone, scheduling, avoid.",
+            "For identity/rhythm/preference, which attribute: e.g. name, role, pronouns, wakeTime, bedtime, deepWork, fadesAfter, tone, scheduling, avoid. For goal/fact, an optional short topic (e.g. work-schedule) — reuse the same topic when you correct or refine something you already saved so it updates in place instead of adding a duplicate.",
         },
         value: { type: "string", description: "The thing to remember, in plain words." },
       },
