@@ -39,13 +39,23 @@ export function pendingOpenWork(openWork, events) {
   });
 }
 
-export function formatOpenWork(items) {
+// Render the backlog for the prompt. Anything already past its due date (and so
+// still unsubmitted, since scheduled/handled work is filtered out upstream) is
+// tagged OVERDUE and listed first, so Pickup raises it before the rest of the
+// week. todayYmd is the caller's local date as YYYY-MM-DD.
+export function formatOpenWork(items, todayYmd) {
   if (!items.length) return "Nothing on the open-work list.";
-  return items
-    .map((item) => {
+  const decorated = items.map((item) => {
+    const ymd = (String(item.due || "").match(/\d{4}-\d{2}-\d{2}/) || [])[0] || null;
+    return { item, overdue: Boolean(todayYmd && ymd && ymd < todayYmd) };
+  });
+  decorated.sort((a, b) => Number(b.overdue) - Number(a.overdue));
+  return decorated
+    .map(({ item, overdue }) => {
       const due = item.due ? `, due ${item.due}` : "";
       const notes = item.notes ? `. ${item.notes}` : "";
-      return `- ${item.title}${due}${notes}`;
+      const flag = overdue ? " [OVERDUE — past due, not submitted]" : "";
+      return `- ${item.title}${due}${notes}${flag}`;
     })
     .join("\n");
 }

@@ -7,7 +7,7 @@ import { mediaStreamUrl, twimlKey } from "../src/config.js";
 import { createTranscript } from "../src/transcript.js";
 import { checkApply, shouldFire } from "../src/guard.js";
 import { assignmentsToOpenWork, listCanvasDeadlines, shortCourse } from "../src/canvas.js";
-import { pendingOpenWork } from "../src/open-work.js";
+import { formatOpenWork, pendingOpenWork } from "../src/open-work.js";
 import { syncCanvasToTasks, tasksToOpenWork } from "../src/tasks.js";
 import { interpretTwilio, interpretXai } from "../src/relay.js";
 import { findFreeSlot } from "../src/slots.js";
@@ -290,17 +290,34 @@ test("Canvas drops long-overdue leftovers but keeps recently due work", () => {
   const work = assignmentsToOpenWork(
     [
       { id: 1, name: "Stale quiz", due_at: "2026-10-01T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
-      { id: 2, name: "Recent quiz", due_at: "2026-11-30T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
-      { id: 3, name: "Future quiz", due_at: "2026-12-10T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
+      { id: 2, name: "Too old quiz", due_at: "2026-11-25T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
+      { id: 3, name: "Recent quiz", due_at: "2026-11-30T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
+      { id: 4, name: "Future quiz", due_at: "2026-12-10T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
     ],
     "GenAI",
     "UTC",
     now,
   );
+  // 7-day window: Nov 25 (8 days) is dropped, Nov 30 (3 days) is kept.
   assert.deepEqual(
     work.map((i) => i.title),
     ["GenAI: Recent quiz", "GenAI: Future quiz"],
   );
+});
+
+test("the open-work list flags past-due items and lists them first", () => {
+  const text = formatOpenWork(
+    [
+      { title: "Essay", due: "Friday 2026-12-05", notes: null },
+      { title: "Homework 4", due: "Wednesday 2026-12-02", notes: "35 pts" },
+    ],
+    "2026-12-03",
+  );
+  const lines = text.split("\n");
+  assert.match(lines[0], /Homework 4/);
+  assert.match(lines[0], /OVERDUE/);
+  assert.match(lines[1], /Essay/);
+  assert.doesNotMatch(lines[1], /OVERDUE/);
 });
 
 test("shortCourse trims course codes, instructors, and term tags for speaking", () => {
