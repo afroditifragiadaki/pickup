@@ -7,7 +7,7 @@ import { canvasConfigured } from "./canvas.js";
 import { bridgeCall } from "./bridge.js";
 import { config, mediaStreamUrl, missingDialConfig, twimlKey } from "./config.js";
 import { pendingOpenWork } from "./open-work.js";
-import { loadOpenWork } from "./tasks.js";
+import { loadOpenWork, syncCanvasToTasks } from "./tasks.js";
 import { localOrAllowed, placeCall } from "./place-call.js";
 import { buildInstructions } from "./prompt.js";
 import { startSchedule } from "./schedule.js";
@@ -155,10 +155,24 @@ async function dial() {
   }
   markBusy();
   try {
+    await syncBacklog();
     return await placeCall(cfg);
   } catch (error) {
     markFree();
     throw error;
+  }
+}
+
+// Pull Canvas deadlines into Google Tasks before the phone rings, so the agent
+// picks them up as ordinary tasks. Best-effort: a sync failure (e.g. the write
+// scope not yet granted) is logged but never blocks the call.
+async function syncBacklog() {
+  if (!canvasConfigured(cfg)) return;
+  try {
+    const result = await syncCanvasToTasks(cfg);
+    console.log(`canvas→tasks: +${result.added} new, ${result.skipped} already there (${result.canvas} from Canvas)`);
+  } catch (error) {
+    console.log("canvas→tasks sync skipped —", error.message);
   }
 }
 

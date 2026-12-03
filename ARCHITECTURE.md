@@ -25,7 +25,7 @@ The server in this repo does three things: place the call, bridge the audio, and
 | Server | Dials, bridges audio, loads the week, executes tools. |
 | Grok realtime voice | Hears, decides, and speaks. `wss://api.x.ai/v1/realtime`, model `grok-voice-latest`. |
 | Google Calendar | The week as it already exists, and the place a change is written. |
-| Open work list | Deadlines and other work that still need a block. Google Tasks plus Canvas LMS assignments, with a local file only if those fail. |
+| Open work list | Deadlines and other work that still need a block. Your Google Tasks; Canvas LMS deadlines are synced into Tasks before each call, so Tasks is the one source (a local file only if Tasks can't be read). |
 
 Audio stays μ-law at 8 kHz from the phone to Grok and back. The server forwards it. It does not convert it and it does not run speech-to-text.
 
@@ -35,6 +35,8 @@ Two triggers, one dial path.
 
 - A time you set. The server places the call then.
 - “Call me now.” The same dial, started by hand, so a demo does not wait on the schedule.
+
+Before it dials, the server syncs Canvas into Google Tasks: it reads your upcoming and recently-overdue Canvas assignments and creates a dated Google Task for each one that isn't there yet (tagged with the Canvas assignment id so re-runs don't duplicate). This is best-effort — if it fails, the call still goes through on whatever Tasks already hold.
 
 Dialing is one Twilio call create: your number in `To`, the Twilio number in `From`, and the server’s TwiML URL. When you answer, that URL returns TwiML that opens a bidirectional media stream back to the server.
 
@@ -60,7 +62,7 @@ The model sees only these. The server is what talks to Google Calendar.
 | Tool | What it does |
 | --- | --- |
 | `read_week` | Events already on the calendar for this week. |
-| `list_open_work` | Deadlines and other work that still have no block. Google Tasks and Canvas LMS, minus anything already on the calendar. |
+| `list_open_work` | Deadlines and other work that still have no block. Your Google Tasks (Canvas already synced in), minus anything already on the calendar. |
 | `propose_change` | One specific change: move, add, or shorten. Returns the exact hours and the free slot it used. Writes nothing. |
 | `apply_change` | Writes the change you just agreed to. A delete is accepted only when you named the event and agreed to remove it. |
 

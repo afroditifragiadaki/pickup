@@ -4,21 +4,21 @@ Pickup is an agent that phones you with your week already in mind, talks through
 
 Track 4 project for Generative AI. The working proposal is in [PROPOSAL.md](PROPOSAL.md). How the call is built is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-The server places the call, bridges the audio, and runs the calendar tools. Grok speaks. Twilio carries the audio. The backlog comes from Google Tasks plus Canvas LMS deadlines, and the live calendar is Google Calendar.
+The server places the call, bridges the audio, and runs the calendar tools. Grok speaks. Twilio carries the audio. The backlog is your Google Tasks — and before each call the server syncs your Canvas LMS deadlines into Tasks, so the agent picks everything up from one place. The live calendar is Google Calendar.
 
 ## Setup (once)
 
 1. `npm install`
 2. Copy `.env.example` to `.env` and fill it in: the xAI key, the Twilio SID/token, a Twilio **voice number you own** (trial numbers do not work — the account must be upgraded and the Trust Hub profile approved), your own number, and the Google OAuth client id/secret. For school deadlines, set `CANVAS_BASE_URL` to your school host and `CANVAS_ACCESS_TOKEN` to a personal access token from Canvas Account → Settings. `PUBLIC_URL` is filled in for you by `npm run dev`.
-3. In Google Cloud (one project): create an OAuth client with the redirect `http://127.0.0.1:42813/callback`, and **enable both the Calendar API and the Tasks API**. Then `npm run auth` and approve Calendar + Tasks. The token is written to `google-token.json`, which stays out of the repo.
+3. In Google Cloud (one project): create an OAuth client with the redirect `http://127.0.0.1:42813/callback`, and **enable both the Calendar API and the Tasks API**. Then `npm run auth` and approve Calendar + Tasks. Pickup needs **write** access to Tasks so it can add Canvas deadlines, so re-run `npm run auth` if you only granted read access before. The token is written to `google-token.json`, which stays out of the repo.
 4. Authorize ngrok once: `ngrok config add-authtoken <your-token>`.
 
 ## Demo day (every time)
 
 1. `npm run dev` — starts ngrok, writes `PUBLIC_URL` into `.env`, and starts the server. Leave it running.
 2. (optional) `curl -s http://127.0.0.1:3000/health` — confirms xAI, Twilio, calendar, and `PUBLIC_URL` are all set, without printing secrets.
-3. Make sure you have a few incomplete items in Google Tasks and/or upcoming Canvas assignments (that is the backlog Pickup pitches).
-4. Ring yourself: `curl -X POST http://127.0.0.1:3000/call`. Your phone rings; talk through the week and Pickup updates the calendar as you agree to each change.
+3. Have upcoming Canvas assignments and/or a few incomplete Google Tasks — that is the backlog Pickup pitches.
+4. Ring yourself: `curl -X POST http://127.0.0.1:3000/call`. The server first syncs your Canvas deadlines into Google Tasks (each as a dated task), then your phone rings; talk through the week and Pickup updates the calendar as you agree to each change.
 5. Each call is logged to `data/calls/<id>.json` — both sides of the transcript, every tool call, and every calendar write.
 
-`CALL_AT` is a local `HH:MM` that uses the same dial on a schedule. `npm test` covers the slot picker, the write guard, the audio bridge, Canvas deadline mapping, and the backlog filter — it does not place a call.
+`CALL_AT` is a local `HH:MM` that uses the same dial on a schedule. `npm test` covers the slot picker, the write guard, the audio bridge, the Canvas→Tasks sync, and the backlog filter — it does not place a call.
