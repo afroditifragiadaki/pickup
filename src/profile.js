@@ -61,39 +61,48 @@ function normalize(raw) {
 }
 
 // Apply one thing the agent chose to remember, returning a new profile. Flat
-// buckets (identity/rhythm/preference) set a keyed attribute; goal/fact append
-// to a list, skipping a duplicate so the same thing said twice isn't stored
-// twice.
+// buckets (identity/rhythm/preference) set a keyed attribute. goal/fact append
+// to a list; a topic key makes a later memory *replace* the earlier one on that
+// topic (e.g. correcting a work schedule mid-call) instead of piling up near-
+// duplicates, and with no key it still skips an exact repeat.
 export function applyMemory(profile, memory = {}) {
   const next = normalize(profile);
   const value = String(memory.value ?? "").trim();
   if (!value) return next;
   const at = (memory.now instanceof Date ? memory.now : new Date()).toISOString();
   const source = memory.source || null;
+  const topic = String(memory.key || "").trim();
 
   switch (memory.category) {
     case "identity":
     case "rhythm":
     case "preference": {
       const bucket = memory.category === "preference" ? "preferences" : memory.category;
-      const key = String(memory.key || "").trim();
-      if (!key) return next;
-      next[bucket] = { ...next[bucket], [key]: value };
+      if (!topic) return next;
+      next[bucket] = { ...next[bucket], [topic]: value };
       return next;
     }
     case "goal":
-      next.goals = appendUnique(next.goals, { text: value, learnedAt: at, source });
+      next.goals = upsert(next.goals, { text: value, learnedAt: at, source, topic });
       return next;
     case "fact":
-      next.facts = appendUnique(next.facts, { text: value, learnedAt: at, source });
+      next.facts = upsert(next.facts, { text: value, learnedAt: at, source, topic });
       return next;
     default:
       return next;
   }
 }
 
-function appendUnique(list, entry) {
-  const key = norm(entry.text);
+// Add an entry to a goal/fact list. With a topic, replace any existing entry on
+// that same topic (an update, not a duplicate); with no topic, skip only an
+// exact text repeat. The topic is stored so a later update can find it again.
+function upsert(list, { text, learnedAt, source, topic }) {
+  const entry = { text, learnedAt, source, ...(topic ? { topic } : {}) };
+  if (topic) {
+    const without = (list || []).filter((item) => item.topic !== topic);
+    return [...without, entry];
+  }
+  const key = norm(text);
   if (!key) return list;
   if ((list || []).some((item) => norm(item.text) === key)) return list;
   return [...list, entry];

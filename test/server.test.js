@@ -532,6 +532,28 @@ test("applyMemory sets flat attributes and appends list items, skipping duplicat
   assert.deepEqual(applyMemory(p, { category: "rhythm", value: "no key" }).rhythm, p.rhythm);
 });
 
+test("a topic key makes a refined fact or goal replace the earlier one instead of duplicating", () => {
+  let p = emptyProfile();
+  // The onboarding bug: the work schedule corrected three times.
+  p = applyMemory(p, { category: "fact", key: "work-schedule", value: "Mon/Tue 12-8, Saturday TBD" });
+  p = applyMemory(p, { category: "fact", key: "work-schedule", value: "Mon/Tue 12-8, no Saturdays" });
+  p = applyMemory(p, { category: "fact", key: "work-schedule", value: "Mon/Tue 12-8, Fri 9-1, no Saturdays" });
+  assert.equal(p.facts.length, 1); // one topic -> one entry
+  assert.equal(p.facts[0].text, "Mon/Tue 12-8, Fri 9-1, no Saturdays");
+  assert.equal(p.facts[0].topic, "work-schedule");
+
+  // A different topic is its own entry; a keyless fact still appends alongside.
+  p = applyMemory(p, { category: "fact", key: "pets", value: "has a dog, Rex" });
+  p = applyMemory(p, { category: "fact", value: "allergic to peanuts" });
+  assert.equal(p.facts.length, 3);
+
+  // Goals upsert by topic too.
+  let g = applyMemory(emptyProfile(), { category: "goal", key: "thesis", value: "start the thesis" });
+  g = applyMemory(g, { category: "goal", key: "thesis", value: "finish the thesis draft" });
+  assert.equal(g.goals.length, 1);
+  assert.equal(g.goals[0].text, "finish the thesis draft");
+});
+
 test("profileThin is true until we know who they are plus a rhythm or a goal", () => {
   assert.equal(profileThin(emptyProfile()), true);
   const nameOnly = applyMemory(emptyProfile(), { category: "identity", key: "name", value: "Afroditi" });
