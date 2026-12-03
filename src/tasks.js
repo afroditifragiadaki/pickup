@@ -37,50 +37,81 @@ export async function listOpenTasks(cfg) {
   return out;
 }
 
-// The backlog: Google Tasks when reachable, Canvas school deadlines when
-// configured, otherwise the local open-work.json file. An empty-but-reachable
-// Tasks account means no Tasks items — the file is only used when Tasks errors
-// out and Canvas is not configured.
+// The backlog the agent picks up: the user's Google Tasks. Canvas deadlines are
+// synced into Tasks before the call (see syncCanvasToTasks), so Tasks is the one
+// source. The local open-work.json file is used only when Tasks can't be read.
 export async function loadOpenWork(cfg) {
-  const fromCanvas = await loadCanvas(cfg);
   try {
-    return mergeOpenWork(await listOpenTasks(cfg), fromCanvas);
+    return await listOpenTasks(cfg);
   } catch (error) {
-    if (fromCanvas.length) {
-      console.log("open work: Tasks unavailable, using Canvas —", error.message);
-      return fromCanvas;
-    }
     console.log("open work: using open-work.json fallback —", error.message);
     return readOpenWork(cfg.openWorkPath);
   }
 }
 
-export function mergeOpenWork(...lists) {
-  const out = [];
-  const seen = new Set();
-  for (const list of lists) {
-    for (const item of list || []) {
-      if (!item?.title) continue;
-      const key = String(item.title)
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .trim();
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      out.push(item);
+// Fetch Canvas deadlines and create a Google Task for each one that is not there
+// yet, carrying the deadline date. Idempotent: every task made this way is
+// tagged in its notes with the Canvas assignment id ("[canvas#123]"), so
+// re-running never duplicates, and hand-added tasks are left untouched. Returns
+// a count summary; writes need the writable Tasks OAuth scope.
+export async function syncCanvasToTasks(cfg, deps = {}) {
+  if (!canvasConfigured(cfg)) return { added: 0, skipped: 0, canvas: 0 };
+  const now = deps.now || new Date();
+  const listDeadlines = deps.listDeadlines || ((c) => listCanvasDeadlines(c, fetch, now));
+  const api = deps.tasksApi || google.tasks({ version: "v1", auth: authedClient(cfg) });
+  const listId = cfg.tasksListId || "@default";
+
+  const deadlines = await listDeadlines(cfg);
+  const existing = await api.tasks.list({
+    tasklist: listId,
+    showCompleted: true,
+    showHidden: true,
+    maxResults: 100,
+  });
+  const seen = new Set((existing.data?.items || []).map((t) => markerOf(t.notes)).filter(Boolean));
+
+  let added = 0;
+  let skipped = 0;
+  for (const item of deadlines) {
+    const marker = item.canvasId != null ? `canvas#${item.canvasId}` : null;
+    if (!marker || seen.has(marker)) {
+      skipped += 1;
+      continue;
     }
+    await api.tasks.insert({ tasklist: listId, requestBody: taskBody(item, marker, cfg.timeZone) });
+    seen.add(marker);
+    added += 1;
   }
-  return out;
+  return { added, skipped, canvas: deadlines.length };
 }
 
-async function loadCanvas(cfg) {
-  if (!canvasConfigured(cfg)) return [];
-  try {
-    return await listCanvasDeadlines(cfg);
-  } catch (error) {
-    console.log("open work: Canvas skipped —", error.message);
-    return [];
-  }
+function taskBody(item, marker, timeZone) {
+  const notes = [];
+  if (item.notes) notes.push(item.notes);
+  if (item.due) notes.push(`Due ${item.due}`);
+  notes.push(`[${marker}]`);
+  const body = { title: item.title, notes: notes.join("\n") };
+  const day = item.dueAt ? localDay(item.dueAt, timeZone) : null;
+  // Google Tasks due is date-only; pin it to the deadline's local calendar day
+  // so a late-night deadline doesn't roll to the next day in UTC.
+  if (day) body.due = `${day}T00:00:00.000Z`;
+  return body;
+}
+
+function localDay(iso, timeZone) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: timeZone || "UTC",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function markerOf(notes) {
+  const match = String(notes || "").match(/canvas#(\d+)/);
+  return match ? `canvas#${match[1]}` : null;
 }
 
 // Google Tasks due dates are date-only (the time is always midnight UTC), so

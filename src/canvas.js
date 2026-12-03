@@ -17,7 +17,9 @@ export function assignmentsToOpenWork(assignments, courseName, timeZone = "UTC",
     .map((item) => ({
       title: course ? `${course}: ${String(item.name).trim()}` : String(item.name).trim(),
       due: item.due_at ? formatDueAt(item.due_at, timeZone) : null,
+      dueAt: item.due_at || null,
       notes: buildNotes(item, course),
+      canvasId: item.id ?? null,
       source: "canvas",
     }));
 }

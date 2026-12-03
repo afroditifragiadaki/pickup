@@ -15,7 +15,7 @@ const url = auth.generateAuthUrl({
   prompt: "consent",
   scope: [
     "https://www.googleapis.com/auth/calendar",
-    "https://www.googleapis.com/auth/tasks.readonly",
+    "https://www.googleapis.com/auth/tasks",
   ],
 });
 

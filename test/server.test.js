@@ -8,7 +8,7 @@ import { createTranscript } from "../src/transcript.js";
 import { checkApply, shouldFire } from "../src/guard.js";
 import { assignmentsToOpenWork, listCanvasDeadlines, shortCourse } from "../src/canvas.js";
 import { pendingOpenWork } from "../src/open-work.js";
-import { mergeOpenWork, tasksToOpenWork } from "../src/tasks.js";
+import { syncCanvasToTasks, tasksToOpenWork } from "../src/tasks.js";
 import { interpretTwilio, interpretXai } from "../src/relay.js";
 import { findFreeSlot } from "../src/slots.js";
 import { createTools } from "../src/tools.js";
@@ -210,15 +210,62 @@ test("Canvas deadlines are fetched from active courses for upcoming and overdue 
   assert.ok(calls.some((c) => c.includes("bucket=overdue")));
 });
 
-test("Tasks and Canvas backlogs merge without duplicate titles", () => {
-  const merged = mergeOpenWork(
-    [{ title: "Problem set", due: "Friday", source: "tasks" }],
-    [{ title: "GenAI: Problem set", due: "Friday", source: "canvas" }, { title: "Problem set", due: "Saturday", source: "canvas" }],
+test("syncing Canvas creates a dated task for each new deadline and skips ones already synced", async () => {
+  const inserted = [];
+  const tasksApi = {
+    tasks: {
+      list: async () => ({ data: { items: [{ id: "t1", notes: "old note\n[canvas#1]" }] } }),
+      insert: async ({ tasklist, requestBody }) => {
+        inserted.push({ tasklist, requestBody });
+        return { data: {} };
+      },
+    },
+  };
+  const listDeadlines = async () => [
+    { title: "GenAI: Quiz 1", due: "Friday, Dec 5, 2026, 6:59 PM EST", dueAt: "2026-12-05T23:59:00Z", notes: "GenAI. 20 pts", canvasId: 1, source: "canvas" },
+    { title: "GenAI: Problem set", due: "Wednesday, Dec 9, 2026, 9:30 AM EST", dueAt: "2026-12-09T14:30:00Z", notes: "GenAI. 35 pts", canvasId: 2, source: "canvas" },
+  ];
+
+  const result = await syncCanvasToTasks(
+    { canvasBaseUrl: "https://school.instructure.com", canvasToken: "tok", timeZone: "America/New_York" },
+    { tasksApi, listDeadlines },
   );
-  assert.deepEqual(
-    merged.map((i) => i.title),
-    ["Problem set", "GenAI: Problem set"],
+
+  assert.deepEqual(result, { added: 1, skipped: 1, canvas: 2 });
+  assert.equal(inserted.length, 1);
+  assert.equal(inserted[0].tasklist, "@default");
+  assert.equal(inserted[0].requestBody.title, "GenAI: Problem set");
+  // The deadline date is on the task, pinned to the local calendar day.
+  assert.equal(inserted[0].requestBody.due, "2026-12-09T00:00:00.000Z");
+  assert.match(inserted[0].requestBody.notes, /\[canvas#2\]/);
+  assert.match(inserted[0].requestBody.notes, /Due Wednesday, Dec 9/);
+});
+
+test("syncing Canvas pins a late-night deadline to its local day, not the next UTC day", async () => {
+  const inserted = [];
+  const tasksApi = {
+    tasks: {
+      list: async () => ({ data: { items: [] } }),
+      insert: async ({ requestBody }) => {
+        inserted.push(requestBody);
+        return { data: {} };
+      },
+    },
+  };
+  // 2026-12-02T23:59 EST is 2026-12-03T04:59Z — the task must still read Dec 2.
+  const listDeadlines = async () => [
+    { title: "HW 4", dueAt: "2026-12-03T04:59:00Z", notes: "x", canvasId: 7 },
+  ];
+  await syncCanvasToTasks(
+    { canvasBaseUrl: "https://s.instructure.com", canvasToken: "t", timeZone: "America/New_York" },
+    { tasksApi, listDeadlines },
   );
+  assert.equal(inserted[0].due, "2026-12-02T00:00:00.000Z");
+});
+
+test("syncing Canvas does nothing when Canvas is not configured", async () => {
+  const result = await syncCanvasToTasks({ canvasBaseUrl: "", canvasToken: "" }, { tasksApi: null });
+  assert.deepEqual(result, { added: 0, skipped: 0, canvas: 0 });
 });
 
 test("Canvas drops long-overdue leftovers but keeps recently due work", () => {
