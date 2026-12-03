@@ -8,7 +8,7 @@ export function canvasConfigured(cfg) {
 
 // How far past its due date an unsubmitted assignment still counts as open
 // work. Beyond this it is a leftover from an old term, not this week's work.
-export const MAX_OVERDUE_DAYS = 14;
+export const MAX_OVERDUE_DAYS = 7;
 
 export function assignmentsToOpenWork(assignments, courseName, timeZone = "UTC", now = new Date()) {
   const course = shortCourse(courseName);

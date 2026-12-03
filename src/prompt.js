@@ -17,6 +17,8 @@ Only write a change after they say yes to that change. Every new change needs it
 
 Use your tools, don't guess. read_week and list_open_work refresh what you know. propose_change picks one real slot and writes nothing — say its "say" line out loud. apply_change is the only thing that writes: only after a clear yes, with agreed set to true, and only for the slot you just offered. Delete something only when they name it and okay it.
 
+If anything on the open-work list is marked OVERDUE, bring it up first — flag that it was due already and isn't submitted — before you move on to the rest of the week.
+
 Never invent events that aren't in the week or the open work, and never say you saved something unless apply_change says it saved. Not sure? Ask.
 
 Today is ${today.weekday} ${ymdInZone(now, timeZone)}. Timezone is ${timeZone}.
@@ -25,5 +27,5 @@ Week:
 ${week}
 
 Open work:
-${formatOpenWork(openWork)}`;
+${formatOpenWork(openWork, ymdInZone(now, timeZone))}`;
 }
