@@ -79,18 +79,27 @@ export function weekRange(now, timeZone) {
   return { start, end };
 }
 
+// Spoken 12-hour time: "6 PM", "9:30 AM", "12 PM" (noon). Minutes are dropped on
+// the hour so Pickup says the time the normal way, never "eighteen hundred".
+export function clock12(hour, minute) {
+  const h = Number(hour);
+  const m = Number(minute);
+  const period = h < 12 ? "AM" : "PM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return m === 0 ? `${h12} ${period}` : `${h12}:${String(m).padStart(2, "0")} ${period}`;
+}
+
 export function formatClock(date, timeZone) {
   const p = zonedParts(date, timeZone);
-  const hour = String(Number(p.hour));
-  return `${p.weekday} ${hour}:${p.minute}`;
+  return `${p.weekday} ${clock12(p.hour, p.minute)}`;
 }
 
 export function formatRange(start, end, timeZone) {
   const a = zonedParts(start, timeZone);
   const b = zonedParts(end, timeZone);
   const sameDay = a.year === b.year && a.month === b.month && a.day === b.day;
-  const startText = `${a.weekday} ${Number(a.hour)}:${a.minute}`;
-  const endText = sameDay ? `${Number(b.hour)}:${b.minute}` : `${b.weekday} ${Number(b.hour)}:${b.minute}`;
+  const startText = `${a.weekday} ${clock12(a.hour, a.minute)}`;
+  const endText = sameDay ? clock12(b.hour, b.minute) : `${b.weekday} ${clock12(b.hour, b.minute)}`;
   return `${startText} to ${endText}`;
 }
 
