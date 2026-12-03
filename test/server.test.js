@@ -162,6 +162,17 @@ test("Canvas assignments become open work, skipping submitted ones", () => {
   assert.match(work[0].due, /2026/);
 });
 
+test("Canvas due times render in the given local timezone, not UTC", () => {
+  // 2026-12-05T23:59Z is 6:59 PM EST the same day in America/New_York.
+  const [work] = assignmentsToOpenWork(
+    [{ id: 1, name: "Problem set", due_at: "2026-12-05T23:59:00Z", submission: { workflow_state: "unsubmitted" } }],
+    "GenAI",
+    "America/New_York",
+  );
+  assert.match(work.due, /EST/);
+  assert.match(work.due, /6:59\s*PM/);
+});
+
 test("Canvas deadlines are fetched from active courses for upcoming and overdue buckets", async () => {
   const calls = [];
   const fetchImpl = async (url) => {

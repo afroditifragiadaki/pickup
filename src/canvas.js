@@ -6,12 +6,12 @@ export function canvasConfigured(cfg) {
   return Boolean(cfg.canvasBaseUrl && cfg.canvasToken);
 }
 
-export function assignmentsToOpenWork(assignments, courseName) {
+export function assignmentsToOpenWork(assignments, courseName, timeZone = "UTC") {
   return (assignments || [])
     .filter((item) => item && item.name && keepAssignment(item))
     .map((item) => ({
       title: courseName ? `${courseName}: ${String(item.name).trim()}` : String(item.name).trim(),
-      due: item.due_at ? formatDueAt(item.due_at) : null,
+      due: item.due_at ? formatDueAt(item.due_at, timeZone) : null,
       notes: buildNotes(item, courseName),
       source: "canvas",
     }));
@@ -43,7 +43,7 @@ export async function listCanvasDeadlines(cfg, fetchImpl = fetch) {
       for (const assignment of page) {
         if (!assignment?.id || seen.has(assignment.id)) continue;
         seen.add(assignment.id);
-        out.push(...assignmentsToOpenWork([assignment], courseName));
+        out.push(...assignmentsToOpenWork([assignment], courseName, cfg.timeZone));
       }
     }
   }
@@ -70,7 +70,7 @@ function buildNotes(item, courseName) {
   return bits.join(". ");
 }
 
-function formatDueAt(dueAt) {
+function formatDueAt(dueAt, timeZone = "UTC") {
   const date = new Date(dueAt);
   if (Number.isNaN(date.getTime())) return null;
   return date.toLocaleString("en-US", {
@@ -80,7 +80,7 @@ function formatDueAt(dueAt) {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-    timeZone: "UTC",
+    timeZone,
     timeZoneName: "short",
   });
 }
