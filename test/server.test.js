@@ -6,7 +6,7 @@ import test from "node:test";
 import { mediaStreamUrl, twimlKey } from "../src/config.js";
 import { createTranscript } from "../src/transcript.js";
 import { checkApply, shouldFire } from "../src/guard.js";
-import { assignmentsToOpenWork, listCanvasDeadlines } from "../src/canvas.js";
+import { assignmentsToOpenWork, listCanvasDeadlines, shortCourse } from "../src/canvas.js";
 import { pendingOpenWork } from "../src/open-work.js";
 import { mergeOpenWork, tasksToOpenWork } from "../src/tasks.js";
 import { interpretTwilio, interpretXai } from "../src/relay.js";
@@ -154,6 +154,8 @@ test("Canvas assignments become open work, skipping submitted ones", () => {
       { id: 3, name: "", due_at: "2026-12-06T23:59:00Z" },
     ],
     "GenAI",
+    "UTC",
+    new Date("2026-12-03T12:00:00Z"),
   );
   assert.equal(work.length, 1);
   assert.equal(work[0].title, "GenAI: Problem set 3");
@@ -168,6 +170,7 @@ test("Canvas due times render in the given local timezone, not UTC", () => {
     [{ id: 1, name: "Problem set", due_at: "2026-12-05T23:59:00Z", submission: { workflow_state: "unsubmitted" } }],
     "GenAI",
     "America/New_York",
+    new Date("2026-12-03T12:00:00Z"),
   );
   assert.match(work.due, /EST/);
   assert.match(work.due, /6:59\s*PM/);
@@ -197,6 +200,7 @@ test("Canvas deadlines are fetched from active courses for upcoming and overdue 
   const items = await listCanvasDeadlines(
     { canvasBaseUrl: "https://school.instructure.com", canvasToken: "tok" },
     fetchImpl,
+    new Date("2026-12-03T12:00:00Z"),
   );
   assert.deepEqual(
     items.map((i) => i.title),
@@ -214,6 +218,34 @@ test("Tasks and Canvas backlogs merge without duplicate titles", () => {
   assert.deepEqual(
     merged.map((i) => i.title),
     ["Problem set", "GenAI: Problem set"],
+  );
+});
+
+test("Canvas drops long-overdue leftovers but keeps recently due work", () => {
+  const now = new Date("2026-12-03T12:00:00Z");
+  const work = assignmentsToOpenWork(
+    [
+      { id: 1, name: "Stale quiz", due_at: "2026-10-01T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
+      { id: 2, name: "Recent quiz", due_at: "2026-11-30T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
+      { id: 3, name: "Future quiz", due_at: "2026-12-10T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
+    ],
+    "GenAI",
+    "UTC",
+    now,
+  );
+  assert.deepEqual(
+    work.map((i) => i.title),
+    ["GenAI: Recent quiz", "GenAI: Future quiz"],
+  );
+});
+
+test("shortCourse trims course codes, instructors, and term tags for speaking", () => {
+  assert.equal(shortCourse("Applied Regression Analysis (Paul Glasserman) FA2026"), "Applied Regression Analysis");
+  assert.equal(shortCourse("IEORE4004_AllStudents - Opt Models and Methods"), "Opt Models and Methods");
+  assert.equal(shortCourse("IEORE4523_001_2025_3 - Data Analytics and Machine Learning"), "Data Analytics and Machine Learning");
+  assert.equal(
+    shortCourse("MS Business Experiments: Analytics for Causal Insight (Laura Boudreau) FA2026"),
+    "MS Business Experiments: Analytics for Causal Insight",
   );
 });
 

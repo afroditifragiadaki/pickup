@@ -6,18 +6,35 @@ export function canvasConfigured(cfg) {
   return Boolean(cfg.canvasBaseUrl && cfg.canvasToken);
 }
 
-export function assignmentsToOpenWork(assignments, courseName, timeZone = "UTC") {
+// How far past its due date an unsubmitted assignment still counts as open
+// work. Beyond this it is a leftover from an old term, not this week's work.
+export const MAX_OVERDUE_DAYS = 14;
+
+export function assignmentsToOpenWork(assignments, courseName, timeZone = "UTC", now = new Date()) {
+  const course = shortCourse(courseName);
   return (assignments || [])
-    .filter((item) => item && item.name && keepAssignment(item))
+    .filter((item) => item && item.name && keepAssignment(item, now))
     .map((item) => ({
-      title: courseName ? `${courseName}: ${String(item.name).trim()}` : String(item.name).trim(),
+      title: course ? `${course}: ${String(item.name).trim()}` : String(item.name).trim(),
       due: item.due_at ? formatDueAt(item.due_at, timeZone) : null,
-      notes: buildNotes(item, courseName),
+      notes: buildNotes(item, course),
       source: "canvas",
     }));
 }
 
-export async function listCanvasDeadlines(cfg, fetchImpl = fetch) {
+// Trim a Canvas course name down to what is worth saying out loud: drop a
+// leading course-code segment ("IEORE4523_001_2025_3 - "), the instructor in
+// parentheses ("(Paul Glasserman)"), and a trailing term tag ("FA2026").
+export function shortCourse(name) {
+  let s = String(name || "").trim();
+  s = s.replace(/^[^\s-]*\d[^\s-]*\s*-\s*/, "");
+  s = s.replace(/\s*\([^)]*\)/g, "");
+  s = s.replace(/\s*(?:FA|SP|SU|FALL|SPRING|SUMMER|WI|WINTER)\s?\d{2,4}\s*$/i, "");
+  s = s.replace(/\s*_\d{4}_\d+\s*$/, "");
+  return s.replace(/\s+/g, " ").replace(/[\s:–-]+$/, "").trim();
+}
+
+export async function listCanvasDeadlines(cfg, fetchImpl = fetch, now = new Date()) {
   if (!canvasConfigured(cfg)) return [];
   const courses = await canvasGet(cfg, "/api/v1/courses", {
     enrollment_state: "active",
@@ -43,15 +60,22 @@ export async function listCanvasDeadlines(cfg, fetchImpl = fetch) {
       for (const assignment of page) {
         if (!assignment?.id || seen.has(assignment.id)) continue;
         seen.add(assignment.id);
-        out.push(...assignmentsToOpenWork([assignment], courseName, cfg.timeZone));
+        out.push(...assignmentsToOpenWork([assignment], courseName, cfg.timeZone, now));
       }
     }
   }
   return out;
 }
 
-function keepAssignment(item) {
+function keepAssignment(item, now = new Date()) {
   if (item.locked_for_user && !item.due_at) return false;
+  // Skip long-overdue leftovers from past terms; keep upcoming and recently due.
+  if (item.due_at) {
+    const due = new Date(item.due_at);
+    if (!Number.isNaN(due.getTime()) && now.getTime() - due.getTime() > MAX_OVERDUE_DAYS * 24 * 60 * 60 * 1000) {
+      return false;
+    }
+  }
   const submission = item.submission;
   if (!submission) return true;
   const state = String(submission.workflow_state || "").toLowerCase();
