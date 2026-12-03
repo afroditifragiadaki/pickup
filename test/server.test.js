@@ -13,7 +13,7 @@ import { interpretTwilio, interpretXai } from "../src/relay.js";
 import { findFreeSlot } from "../src/slots.js";
 import { createTools } from "../src/tools.js";
 import { mediaStreamTwiml } from "../src/twiml.js";
-import { resolveDay, zonedDateTime } from "../src/time.js";
+import { formatRange, resolveDay, zonedDateTime } from "../src/time.js";
 
 const zone = "America/New_York";
 const now = new Date("2026-12-02T15:00:00.000Z");
@@ -21,6 +21,23 @@ const now = new Date("2026-12-02T15:00:00.000Z");
 test("wall time in New York is five hours behind UTC in December", () => {
   const morning = zonedDateTime("2026-12-03", "09:00", zone);
   assert.equal(morning.toISOString(), "2026-12-03T14:00:00.000Z");
+});
+
+test("ranges are spoken in 12-hour time, never military", () => {
+  const sixPm = formatRange(
+    zonedDateTime("2026-12-03", "18:00", zone),
+    zonedDateTime("2026-12-03", "19:30", zone),
+    zone,
+  );
+  assert.equal(sixPm, "Thursday 6 PM to 7:30 PM");
+  assert.doesNotMatch(sixPm, /18|1800|eighteen/);
+
+  const morning = formatRange(
+    zonedDateTime("2026-12-03", "08:00", zone),
+    zonedDateTime("2026-12-03", "10:00", zone),
+    zone,
+  );
+  assert.equal(morning, "Thursday 8 AM to 10 AM");
 });
 
 test("a weekday name resolves inside the coming week", () => {
@@ -366,7 +383,7 @@ test("propose writes nothing, and apply writes only the agreed slot", async () =
   );
   assert.equal(proposed.writes, false);
   assert.equal(writes.length, 0);
-  assert.match(proposed.say, /Thursday 8:00 to 9:00/);
+  assert.match(proposed.say, /Thursday 8 AM to 9 AM/);
 
   const refused = await tools.execute(
     "apply_change",
