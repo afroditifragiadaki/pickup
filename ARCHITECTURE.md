@@ -25,7 +25,7 @@ The server in this repo does three things: place the call, bridge the audio, and
 | Server | Dials, bridges audio, loads the week, executes tools. |
 | Grok realtime voice | Hears, decides, and speaks. `wss://api.x.ai/v1/realtime`, model `grok-voice-latest`. |
 | Google Calendar | The week as it already exists, and the place a change is written. |
-| Open work list | Deadlines and other work that still need a block. A local file the server reads when the call starts. |
+| Open work list | Deadlines and other work that still need a block. Google Tasks plus Canvas LMS assignments, with a local file only if those fail. |
 
 Audio stays μ-law at 8 kHz from the phone to Grok and back. The server forwards it. It does not convert it and it does not run speech-to-text.
 
@@ -60,7 +60,7 @@ The model sees only these. The server is what talks to Google Calendar.
 | Tool | What it does |
 | --- | --- |
 | `read_week` | Events already on the calendar for this week. |
-| `list_open_work` | Deadlines and other work that still have no block. |
+| `list_open_work` | Deadlines and other work that still have no block. Google Tasks and Canvas LMS, minus anything already on the calendar. |
 | `propose_change` | One specific change: move, add, or shorten. Returns the exact hours and the free slot it used. Writes nothing. |
 | `apply_change` | Writes the change you just agreed to. A delete is accepted only when you named the event and agreed to remove it. |
 
@@ -83,6 +83,7 @@ An environment file, never the repo and never the deck. Names are in `.env.examp
 - `USER_PHONE_NUMBER` to know who to ring
 - `PUBLIC_URL` so Twilio can reach the TwiML route and the media stream
 - Google Calendar OAuth client and token, so the tools can read and write one calendar
+- `CANVAS_BASE_URL` and `CANVAS_ACCESS_TOKEN` for school assignment deadlines (optional)
 
 ## Server shape
 

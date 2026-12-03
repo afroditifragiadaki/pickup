@@ -6,8 +6,9 @@ import test from "node:test";
 import { mediaStreamUrl, twimlKey } from "../src/config.js";
 import { createTranscript } from "../src/transcript.js";
 import { checkApply, shouldFire } from "../src/guard.js";
+import { assignmentsToOpenWork, listCanvasDeadlines } from "../src/canvas.js";
 import { pendingOpenWork } from "../src/open-work.js";
-import { tasksToOpenWork } from "../src/tasks.js";
+import { mergeOpenWork, tasksToOpenWork } from "../src/tasks.js";
 import { interpretTwilio, interpretXai } from "../src/relay.js";
 import { findFreeSlot } from "../src/slots.js";
 import { createTools } from "../src/tools.js";
@@ -144,6 +145,95 @@ test("the backlog drops items already scheduled on the calendar", () => {
   // Nothing scheduled yet -> the whole backlog stands.
   assert.equal(pendingOpenWork(openWork, []).length, 2);
 });
+
+test("Canvas assignments become open work, skipping submitted ones", () => {
+  const work = assignmentsToOpenWork(
+    [
+      { id: 1, name: "Problem set 3", due_at: "2026-12-05T23:59:00Z", points_possible: 20, submission: { workflow_state: "unsubmitted" } },
+      { id: 2, name: "Already in", due_at: "2026-12-04T23:59:00Z", submission: { workflow_state: "submitted", submitted_at: "2026-12-01T12:00:00Z" } },
+      { id: 3, name: "", due_at: "2026-12-06T23:59:00Z" },
+    ],
+    "GenAI",
+  );
+  assert.equal(work.length, 1);
+  assert.equal(work[0].title, "GenAI: Problem set 3");
+  assert.equal(work[0].source, "canvas");
+  assert.match(work[0].notes, /20 pts/);
+  assert.match(work[0].due, /2026/);
+});
+
+test("Canvas due times render in the given local timezone, not UTC", () => {
+  // 2026-12-05T23:59Z is 6:59 PM EST the same day in America/New_York.
+  const [work] = assignmentsToOpenWork(
+    [{ id: 1, name: "Problem set", due_at: "2026-12-05T23:59:00Z", submission: { workflow_state: "unsubmitted" } }],
+    "GenAI",
+    "America/New_York",
+  );
+  assert.match(work.due, /EST/);
+  assert.match(work.due, /6:59\s*PM/);
+});
+
+test("Canvas deadlines are fetched from active courses for upcoming and overdue buckets", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    const href = String(url);
+    calls.push(href);
+    if (href.includes("/api/v1/courses?") || href.endsWith("/api/v1/courses")) {
+      return jsonResponse([{ id: 9, name: "GenAI" }]);
+    }
+    if (href.includes("/assignments") && href.includes("bucket=upcoming")) {
+      return jsonResponse([
+        { id: 1, name: "Problem set", due_at: "2026-12-05T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
+      ]);
+    }
+    if (href.includes("/assignments") && href.includes("bucket=overdue")) {
+      return jsonResponse([
+        { id: 1, name: "Problem set", due_at: "2026-12-05T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
+        { id: 2, name: "Quiz 1", due_at: "2026-11-30T23:59:00Z", submission: { workflow_state: "unsubmitted" } },
+      ]);
+    }
+    throw new Error(`unexpected fetch ${href}`);
+  };
+  const items = await listCanvasDeadlines(
+    { canvasBaseUrl: "https://school.instructure.com", canvasToken: "tok" },
+    fetchImpl,
+  );
+  assert.deepEqual(
+    items.map((i) => i.title),
+    ["GenAI: Problem set", "GenAI: Quiz 1"],
+  );
+  assert.ok(calls.some((c) => c.includes("bucket=upcoming")));
+  assert.ok(calls.some((c) => c.includes("bucket=overdue")));
+});
+
+test("Tasks and Canvas backlogs merge without duplicate titles", () => {
+  const merged = mergeOpenWork(
+    [{ title: "Problem set", due: "Friday", source: "tasks" }],
+    [{ title: "GenAI: Problem set", due: "Friday", source: "canvas" }, { title: "Problem set", due: "Saturday", source: "canvas" }],
+  );
+  assert.deepEqual(
+    merged.map((i) => i.title),
+    ["Problem set", "GenAI: Problem set"],
+  );
+});
+
+function jsonResponse(body, link = null) {
+  return {
+    ok: true,
+    headers: {
+      get(name) {
+        if (String(name).toLowerCase() === "link") return link;
+        return null;
+      },
+    },
+    async json() {
+      return body;
+    },
+    async text() {
+      return JSON.stringify(body);
+    },
+  };
+}
 
 test("a function call is handed to the server once", () => {
   const ctx = { streamSid: "MZ1", sessionReady: true, handled: new Set() };

@@ -1,4 +1,5 @@
 import { google } from "googleapis";
+import { canvasConfigured, listCanvasDeadlines } from "./canvas.js";
 import { authedClient } from "./calendar.js";
 import { readOpenWork } from "./open-work.js";
 
@@ -11,6 +12,7 @@ export function tasksToOpenWork(items) {
       title: String(task.title).trim(),
       due: task.due ? formatDue(task.due) : null,
       notes: task.notes ? String(task.notes).trim() : null,
+      source: "tasks",
     }));
 }
 
@@ -35,15 +37,49 @@ export async function listOpenTasks(cfg) {
   return out;
 }
 
-// The backlog source: Google Tasks when it's reachable, otherwise the local
-// open-work.json file. An empty-but-reachable Tasks account means an empty
-// backlog (nothing open) — the file is only used when Tasks errors out.
+// The backlog: Google Tasks when reachable, Canvas school deadlines when
+// configured, otherwise the local open-work.json file. An empty-but-reachable
+// Tasks account means no Tasks items — the file is only used when Tasks errors
+// out and Canvas is not configured.
 export async function loadOpenWork(cfg) {
+  const fromCanvas = await loadCanvas(cfg);
   try {
-    return await listOpenTasks(cfg);
+    return mergeOpenWork(await listOpenTasks(cfg), fromCanvas);
   } catch (error) {
+    if (fromCanvas.length) {
+      console.log("open work: Tasks unavailable, using Canvas —", error.message);
+      return fromCanvas;
+    }
     console.log("open work: using open-work.json fallback —", error.message);
     return readOpenWork(cfg.openWorkPath);
+  }
+}
+
+export function mergeOpenWork(...lists) {
+  const out = [];
+  const seen = new Set();
+  for (const list of lists) {
+    for (const item of list || []) {
+      if (!item?.title) continue;
+      const key = String(item.title)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+async function loadCanvas(cfg) {
+  if (!canvasConfigured(cfg)) return [];
+  try {
+    return await listCanvasDeadlines(cfg);
+  } catch (error) {
+    console.log("open work: Canvas skipped —", error.message);
+    return [];
   }
 }
 
