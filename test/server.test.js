@@ -636,6 +636,15 @@ test("buildInstructions folds the profile in and tells the agent to remember las
   assert.match(text, /call remember/i);
 });
 
+test("both prompts tell the agent not to recap everything at the end", () => {
+  const weekly = buildInstructions({ timeZone: zone, now, events: [], openWork: [], profile: emptyProfile() });
+  assert.match(weekly, /Don't recap at the end/);
+  assert.match(weekly, /short, warm sign-off/i);
+
+  const onboarding = buildOnboarding({ timeZone: zone, now, profile: emptyProfile() });
+  assert.match(onboarding, /Don't recap what you learned|no summary of their answers/i);
+});
+
 test("buildOnboarding runs a get-to-know-you interview and does not schedule", () => {
   const text = buildOnboarding({ timeZone: zone, now, profile: emptyProfile() });
   // It covers the essentials the cold-start call is for.
