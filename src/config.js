@@ -30,6 +30,7 @@ export function config() {
     googleClientId: process.env.GOOGLE_CLIENT_ID || "",
     googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
     googleTokenPath: process.env.GOOGLE_TOKEN_PATH || "google-token.json",
+    demoScriptPath: process.env.DEMO_SCRIPT || "",
     skipTwilioSignature: process.env.SKIP_TWILIO_SIGNATURE === "1",
   };
 }

@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { loadDemoScript, withDemoScript } from "../src/demo.js";
+
+test("demo mode is off unless a script is set", () => {
+  assert.equal(loadDemoScript(""), null);
+  assert.equal(withDemoScript("base prompt", null), "base prompt");
+});
+
+test("a demo script is appended after the normal instructions, rules first", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pickup-demo-"));
+  const file = path.join(dir, "script.md");
+  fs.writeFileSync(file, "1. Say hello.\n");
+  const script = loadDemoScript(file);
+  const text = withDemoScript("base prompt", script);
+  assert.ok(text.startsWith("base prompt"));
+  assert.match(text, /DEMO MODE/);
+  assert.match(text, /apply_change only after they say yes/);
+  assert.match(text, /Never make up hours/);
+  assert.ok(text.endsWith("1. Say hello."));
+});
+
+test("the shipped demo script writes only through propose_change then apply_change", () => {
+  const script = loadDemoScript("demo/call-script.md");
+  const proposes = script.match(/Call propose_change/g) || [];
+  const applies = script.match(/Call apply_change with action add, agreed true/g) || [];
+  assert.equal(proposes.length, 2);
+  assert.equal(applies.length, 2);
+  assert.ok(script.indexOf("Call propose_change") < script.indexOf("Call apply_change"));
+});
