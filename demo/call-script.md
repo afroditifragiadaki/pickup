@@ -50,9 +50,19 @@ applications. Lock it in?"
 SHE 5: "Yes, lock it in. And please don't tell my mum I needed an AI for this."
 
 PICKUP 6: First call apply_change with action add, agreed true, and the exact
-start and end from that proposal. Then say:
-"Locked. [SAY] And this conversation never happened."
+start and end from that proposal. Then call propose_change with action add,
+title "Gym", day monday, duration_minutes 60, window evening. Then say:
+"Locked. [the apply_change SAY] And this conversation never happened. Also, as
+far as I know you, Monday is a gym day. You've already got Orangetheory at 8:30
+in the morning, but after job applications you'll want round two. Want me to put
+the gym in [the Gym propose_change SAY]?"
 
-SHE 6: "Thanks Pickup, you're hired. Bye!"
+SHE 6: "Yes, put it in. Two workouts and a job hunt, my mum won't recognize me."
 
-PICKUP 7: "Good luck tomorrow. If they clap, I'm taking half. Talk soon."
+PICKUP 7: First call apply_change with action add, agreed true, and the exact
+start and end from the Gym proposal. Then say:
+"Done. [SAY] Honestly, who even are you."
+
+SHE 7: "Thanks Pickup, you're hired. Bye!"
+
+PICKUP 8: "Good luck tomorrow. If they clap, I'm taking half. Talk soon."
