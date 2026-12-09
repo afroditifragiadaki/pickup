@@ -250,7 +250,7 @@ test("syncing Canvas creates a dated task for each new deadline and skips ones a
     { tasksApi, listDeadlines },
   );
 
-  assert.deepEqual(result, { added: 1, skipped: 1, canvas: 2 });
+  assert.deepEqual(result, { added: 1, skipped: 1, completed: 0, canvas: 2 });
   assert.equal(inserted.length, 1);
   assert.equal(inserted[0].tasklist, "@default");
   assert.equal(inserted[0].requestBody.title, "GenAI: Problem set");
@@ -284,7 +284,7 @@ test("syncing Canvas pins a late-night deadline to its local day, not the next U
 
 test("syncing Canvas does nothing when Canvas is not configured", async () => {
   const result = await syncCanvasToTasks({ canvasBaseUrl: "", canvasToken: "" }, { tasksApi: null });
-  assert.deepEqual(result, { added: 0, skipped: 0, canvas: 0 });
+  assert.deepEqual(result, { added: 0, skipped: 0, completed: 0, canvas: 0 });
 });
 
 test("Canvas drops long-overdue leftovers but keeps recently due work", () => {
@@ -674,4 +674,183 @@ test("onboarding routing: a thin profile gets the interview, a filled one gets t
   const weekly = pick(filled);
   assert.match(weekly, /sort out their week/i);
   assert.doesNotMatch(weekly, /first real call/i);
+});
+
+function slotTools(events) {
+  return createTools({
+    listEvents: async () => events,
+    createEvent: async () => ({}),
+    updateEvent: async () => ({}),
+    deleteEvent: async () => {},
+    listOpenWork: async () => [],
+    timeZone: zone,
+    now: () => now,
+  });
+}
+
+test("moving an event keeps its length unless a new duration is given", async () => {
+  const events = [
+    {
+      id: "evt_study",
+      title: "Study block",
+      start: zonedDateTime("2026-12-03", "09:00", zone),
+      end: zonedDateTime("2026-12-03", "12:00", zone),
+      allDay: false,
+    },
+  ];
+  const tools = slotTools(events);
+  const moved = await tools.execute(
+    "propose_change",
+    { action: "move", title: "Study block", event_id: "evt_study", day: "friday", window: "afternoon" },
+    { proposals: [] },
+  );
+  assert.equal(moved.say, "Friday 12 PM to 3 PM");
+
+  const shorter = await tools.execute(
+    "propose_change",
+    { action: "move", title: "Study block", event_id: "evt_study", day: "friday", window: "afternoon", duration_minutes: 90 },
+    { proposals: [] },
+  );
+  assert.equal(shorter.say, "Friday 12 PM to 1:30 PM");
+
+  const missing = await tools.execute(
+    "propose_change",
+    { action: "move", title: "Ghost", event_id: "nope", day: "friday" },
+    { proposals: [] },
+  );
+  assert.match(missing.error, /Name the event/);
+});
+
+test("all-day and free events don't block a slot, but timed busy events still do", async () => {
+  const events = [
+    {
+      id: "evt_bday",
+      title: "Birthday",
+      start: zonedDateTime("2026-12-04", "00:00", zone),
+      end: zonedDateTime("2026-12-05", "00:00", zone),
+      allDay: true,
+    },
+    {
+      id: "evt_free",
+      title: "Office hours (optional)",
+      start: zonedDateTime("2026-12-04", "08:00", zone),
+      end: zonedDateTime("2026-12-04", "09:00", zone),
+      allDay: false,
+      transparent: true,
+    },
+    {
+      id: "evt_class",
+      title: "Class",
+      start: zonedDateTime("2026-12-04", "09:00", zone),
+      end: zonedDateTime("2026-12-04", "10:00", zone),
+      allDay: false,
+    },
+  ];
+  const tools = slotTools(events);
+  const first = await tools.execute(
+    "propose_change",
+    { action: "add", title: "Gym", day: "friday", window: "morning", duration_minutes: 60 },
+    { proposals: [] },
+  );
+  assert.equal(first.say, "Friday 8 AM to 9 AM");
+
+  const longer = await tools.execute(
+    "propose_change",
+    { action: "add", title: "Problem set", day: "friday", window: "morning", duration_minutes: 120 },
+    { proposals: [] },
+  );
+  assert.equal(longer.say, "Friday 10 AM to 12 PM");
+});
+
+test("a short event title doesn't hide a task that merely contains it", () => {
+  const openWork = [
+    { title: "Read for class" },
+    { title: "ML: Homework 3" },
+    { title: "Gym" },
+    { title: "Homework 1" },
+  ];
+  const events = [
+    { title: "Class" },
+    { title: "ML" },
+    { title: "ML: Homework 3 (work block)" },
+    { title: "Gymnastics" },
+    { title: "Homework 10" },
+  ];
+  assert.deepEqual(
+    pendingOpenWork(openWork, events).map((i) => i.title),
+    ["Read for class", "Gym", "Homework 1"],
+  );
+});
+
+test("syncing Canvas closes open tasks whose assignment was submitted", async () => {
+  const patched = [];
+  const tasksApi = {
+    tasks: {
+      list: async () => ({
+        data: {
+          items: [
+            { id: "t1", notes: "[canvas#1]", status: "needsAction" },
+            { id: "t2", notes: "[canvas#2]", status: "needsAction" },
+            { id: "t3", notes: "[canvas#3]", status: "completed" },
+            { id: "t4", notes: "my own task", status: "needsAction" },
+          ],
+        },
+      }),
+      insert: async () => ({ data: {} }),
+      patch: async (req) => {
+        patched.push(req);
+        return { data: {} };
+      },
+    },
+  };
+  // Only #1 is still open in Canvas; #2 was submitted.
+  const listDeadlines = async () => [{ title: "Quiz", dueAt: "2026-12-05T23:59:00Z", canvasId: 1 }];
+  const result = await syncCanvasToTasks(
+    { canvasBaseUrl: "https://s.instructure.com", canvasToken: "t", timeZone: zone },
+    { tasksApi, listDeadlines },
+  );
+  assert.equal(result.completed, 1);
+  assert.deepEqual(patched, [{ tasklist: "@default", task: "t2", requestBody: { status: "completed" } }]);
+});
+
+test("syncing Canvas reads every page of tasks, so an old marker isn't duplicated", async () => {
+  const inserted = [];
+  const pages = {
+    "": { items: [{ id: "t1", notes: "[canvas#1]", status: "completed" }], nextPageToken: "p2" },
+    p2: { items: [{ id: "t2", notes: "[canvas#2]", status: "needsAction" }] },
+  };
+  const tasksApi = {
+    tasks: {
+      list: async ({ pageToken }) => ({ data: pages[pageToken || ""] }),
+      insert: async ({ requestBody }) => {
+        inserted.push(requestBody);
+        return { data: {} };
+      },
+      patch: async () => ({ data: {} }),
+    },
+  };
+  const listDeadlines = async () => [{ title: "HW", dueAt: "2026-12-05T23:59:00Z", canvasId: 2 }];
+  const result = await syncCanvasToTasks(
+    { canvasBaseUrl: "https://s.instructure.com", canvasToken: "t", timeZone: zone },
+    { tasksApi, listDeadlines },
+  );
+  assert.equal(inserted.length, 0);
+  assert.equal(result.skipped, 1);
+});
+
+test("syncing Canvas changes no tasks when Canvas can't be read", async () => {
+  const tasksApi = {
+    tasks: {
+      list: async () => ({ data: { items: [{ id: "t1", notes: "[canvas#1]", status: "needsAction" }] } }),
+      insert: async () => assert.fail("no insert"),
+      patch: async () => assert.fail("no patch"),
+    },
+  };
+  await assert.rejects(
+    syncCanvasToTasks(
+      { canvasBaseUrl: "https://s.instructure.com", canvasToken: "t", timeZone: zone },
+      { tasksApi, listDeadlines: async () => { throw new Error("Canvas 401"); } },
+    ),
+    /Canvas 401/,
+  );
 });
