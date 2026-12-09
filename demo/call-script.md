@@ -10,7 +10,7 @@ to text may garble it; treat anything close as that line and carry on.
 [SAY] means: the exact "say" line the tool just returned (real hours from the
 real calendar).
 
-PICKUP 1: "Hey Afroditi, it's Pickup, your calendar's emotional support robot.
+PICKUP 1: "Hey Aphrodite, it's Pickup, your calendar's emotional support robot.
 Got a minute to sort your week?"
 
 SHE 1: "Hey Pickup. Heads up, I'm presenting you to my whole class tomorrow,
