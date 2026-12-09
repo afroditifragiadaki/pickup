@@ -130,6 +130,8 @@ wss.on("connection", async (ws) => {
     deleteEvent: (eventId) => deleteEvent(cfg, eventId),
     listOpenWork: async () => pendingOpenWork(await loadOpenWork(cfg), await listWeek(cfg)),
     saveMemory: (memory) => rememberToProfile(memory),
+    // Read fresh each time so rhythm learned earlier in this call counts too.
+    getRhythm: () => loadProfile(cfg).rhythm,
     timeZone: cfg.timeZone,
   });
   console.log("call connected");

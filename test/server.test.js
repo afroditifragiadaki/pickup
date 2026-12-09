@@ -15,6 +15,7 @@ import { createTools } from "../src/tools.js";
 import { mediaStreamTwiml } from "../src/twiml.js";
 import { formatRange, resolveDay, zonedDateTime } from "../src/time.js";
 import { buildInstructions, buildOnboarding } from "../src/prompt.js";
+import { parseLooseClock, rhythmWindows } from "../src/rhythm.js";
 import { applyMemory, emptyProfile, formatProfile, loadProfile, profileThin, saveProfile } from "../src/profile.js";
 
 const zone = "America/New_York";
@@ -674,4 +675,68 @@ test("onboarding routing: a thin profile gets the interview, a filled one gets t
   const weekly = pick(filled);
   assert.match(weekly, /sort out their week/i);
   assert.doesNotMatch(weekly, /first real call/i);
+});
+
+test("rhythm windows read loose spoken times and fall back to the defaults", () => {
+  assert.deepEqual(rhythmWindows({}), {
+    morning: ["08:00", "12:00"],
+    afternoon: ["12:00", "17:00"],
+    evening: ["17:00", "21:00"],
+    any: ["08:00", "21:00"],
+    focus: null,
+  });
+  assert.deepEqual(rhythmWindows({ wakeTime: "no idea", fadesAfter: "depends" }).any, ["08:00", "21:00"]);
+
+  const w = rhythmWindows({ wakeTime: "around 9:30", fadesAfter: "8pm", deepWork: "late mornings, 10 to noon" });
+  assert.deepEqual(w.any, ["10:30", "20:00"]);
+  assert.deepEqual(w.morning, ["10:30", "12:00"]);
+  assert.deepEqual(w.evening, ["17:00", "20:00"]);
+  assert.deepEqual(w.focus, ["10:30", "12:00"]);
+
+  // Bare hours: wake reads as AM, bedtime as PM; bed caps the day an hour early.
+  assert.deepEqual(rhythmWindows({ wakeTime: "6", bedtime: "10" }).any, ["07:00", "21:00"]);
+  // A bedtime after midnight doesn't cut the evening short.
+  assert.deepEqual(rhythmWindows({ bedtime: "1am" }).any, ["08:00", "21:00"]);
+  assert.deepEqual(rhythmWindows({ bedtime: "midnight" }).any, ["08:00", "21:00"]);
+  assert.deepEqual(rhythmWindows({ deepWork: "2-5pm" }).focus, ["14:00", "17:00"]);
+  assert.deepEqual(rhythmWindows({ deepWork: "mornings" }).focus, ["08:00", "12:00"]);
+  assert.equal(parseLooseClock("7:15 a.m."), "07:15");
+  assert.equal(parseLooseClock("noon"), "12:00");
+  // A late riser has no morning at all.
+  assert.equal(rhythmWindows({ wakeTime: "noon" }).morning, null);
+});
+
+test("propose searches inside the person's rhythm, and the defaults without one", async () => {
+  const toolsWith = (getRhythm) =>
+    createTools({
+      listEvents: async () => [],
+      createEvent: async () => {},
+      updateEvent: async () => {},
+      deleteEvent: async () => {},
+      listOpenWork: async () => [],
+      getRhythm,
+      timeZone: zone,
+      now: () => now,
+    });
+  const ask = (tools, args) =>
+    tools.execute("propose_change", { action: "add", title: "Essay", day: "thursday", duration_minutes: 60, ...args }, { proposals: [] });
+
+  // No profile: unchanged 8 AM start.
+  assert.match((await ask(toolsWith(undefined), {})).say, /Thursday 8 AM to 9 AM/);
+  // Unreadable profile: still the defaults, not an error.
+  const broken = toolsWith(() => {
+    throw new Error("bad json");
+  });
+  assert.match((await ask(broken, {})).say, /Thursday 8 AM to 9 AM/);
+
+  const lateRiser = toolsWith(() => ({ wakeTime: "10am", fadesAfter: "7pm", deepWork: "2 to 5pm" }));
+  assert.match((await ask(lateRiser, {})).say, /Thursday 11 AM to 12 PM/);
+  assert.match((await ask(lateRiser, { window: "focus" })).say, /Thursday 2 PM to 3 PM/);
+  // Evening ends when they fade, not at 9 PM.
+  const tooLate = await ask(lateRiser, { window: "evening", duration_minutes: 180 });
+  assert.match(tooLate.error, /No free time evening/);
+
+  // Focus with no known best-work hours: anywhere in their day.
+  const noFocus = toolsWith(() => ({ wakeTime: "6:30" }));
+  assert.match((await ask(noFocus, { window: "focus" })).say, /Thursday 7:30 AM to 8:30 AM/);
 });
