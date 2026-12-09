@@ -12,9 +12,13 @@ export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
   let closed = false;
   let transcript = null;
 
-  const finish = () => {
+  // Every way a call can end goes through here with a reason, so a dropped
+  // call's log says which side hung up and why.
+  const finish = (reason = "unknown") => {
     if (closed) return;
     closed = true;
+    console.log(`call ended: ${reason}`);
+    transcript?.ended(reason);
     if (xai.readyState === WebSocket.OPEN || xai.readyState === WebSocket.CONNECTING) xai.close();
     if (twilioWs.readyState === WebSocket.OPEN) twilioWs.close();
     if (transcript) {
@@ -108,7 +112,7 @@ export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
       transcript.note("call-started");
     }
     if (effect.close) {
-      finish();
+      finish("twilio sent stop (caller hung up or call ended)");
       return;
     }
     for (const frame of effect.toXai) sendXai(frame);
@@ -116,11 +120,11 @@ export function bridgeCall({ twilioWs, cfg, instructions, tools, onClose }) {
 
   xai.on("error", (error) => {
     console.error(error.message);
-    finish();
+    finish(`xai socket error: ${error.message}`);
   });
-  xai.on("close", finish);
-  twilioWs.on("close", finish);
-  twilioWs.on("error", finish);
+  xai.on("close", (code, reason) => finish(`xai closed the session (${code}${reason?.length ? ` ${reason}` : ""})`));
+  twilioWs.on("close", (code) => finish(`twilio stream closed (${code})`));
+  twilioWs.on("error", (error) => finish(`twilio stream error: ${error.message}`));
 }
 
 function parseArgs(raw) {
