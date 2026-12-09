@@ -196,7 +196,7 @@ async function syncBacklog() {
   if (!canvasConfigured(cfg)) return;
   try {
     const result = await syncCanvasToTasks(cfg);
-    console.log(`canvas→tasks: +${result.added} new, ${result.skipped} already there (${result.canvas} from Canvas)`);
+    console.log(`canvas→tasks: +${result.added} new, ${result.skipped} already there, ${result.completed} closed as done (${result.canvas} from Canvas)`);
   } catch (error) {
     console.log("canvas→tasks sync skipped —", error.message);
   }

@@ -129,7 +129,11 @@ async function propose(args, state, { listEvents, timeZone, now }) {
     return { error: "propose_change only adds, moves, or shortens." };
   }
   const events = await listEvents();
-  const durationMs = Math.min(Math.max(Number(args.duration_minutes) || 60, 15), 8 * 60) * 60 * 1000;
+  const current = args.event_id ? events.find((event) => event.id === args.event_id) : null;
+  // A move keeps the event's own length unless a new duration is given, so a
+  // three-hour block doesn't come back as one hour.
+  const defaultMinutes = action === "move" && current ? (current.end - current.start) / 60000 : 60;
+  const durationMs = Math.min(Math.max(Number(args.duration_minutes) || defaultMinutes, 15), 8 * 60) * 60 * 1000;
 
   if (action === "shorten") {
     const event = events.find((item) => item.id === args.event_id);
@@ -151,6 +155,8 @@ async function propose(args, state, { listEvents, timeZone, now }) {
     });
   }
 
+  if (action === "move" && !current) return { error: "Name the event to change." };
+
   const day = resolveDay(args.day, now(), timeZone);
   if (!day) return { error: "Give a weekday or a YYYY-MM-DD day." };
   const windowName = WINDOWS[args.window] ? args.window : "any";
@@ -169,7 +175,9 @@ async function propose(args, state, { listEvents, timeZone, now }) {
     rangeStart = ceilTo(nowDate, 5);
   }
   if (rangeStart >= rangeEnd) return { error: `No free time ${windowName} on that day.` };
-  const others = events.filter((event) => event.id !== args.event_id);
+  // All-day events (birthdays, holidays, deadlines) and events marked "free"
+  // don't take up hours, so they never block a slot.
+  const others = events.filter((event) => event.id !== args.event_id && takesTime(event));
   const slot = findFreeSlot({
     events: others,
     rangeStart,
@@ -180,10 +188,6 @@ async function propose(args, state, { listEvents, timeZone, now }) {
   });
   if (!slot) return { error: `No free time ${windowName} on that day.` };
 
-  const current = args.event_id ? events.find((event) => event.id === args.event_id) : null;
-  if ((action === "move" || action === "shorten") && !current) {
-    return { error: "Name the event to change." };
-  }
   const found = formatRange(slot.start, slot.end, timeZone);
   const requested =
     preferredStart && preferredEnd ? formatRange(preferredStart, preferredEnd, timeZone) : null;
@@ -242,6 +246,10 @@ function resolveDeleteId(events, args) {
   const matches = events.filter((event) => event.title.toLowerCase() === String(args.title || "").toLowerCase());
   if (matches.length !== 1) return { error: "Name one specific event to delete." };
   return matches[0].id;
+}
+
+function takesTime(event) {
+  return !event.allDay && !event.transparent;
 }
 
 function ceilTo(date, minutes) {

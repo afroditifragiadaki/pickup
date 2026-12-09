@@ -36,7 +36,7 @@ Two triggers, one dial path.
 - A time you set. The server places the call then.
 - “Call me now.” The same dial, started by hand, so a demo does not wait on the schedule.
 
-Before it dials, the server syncs Canvas into Google Tasks: it reads your upcoming and recently-overdue Canvas assignments and creates a dated Google Task for each one that isn't there yet (tagged with the Canvas assignment id so re-runs don't duplicate). This is best-effort — if it fails, the call still goes through on whatever Tasks already hold.
+Before it dials, the server syncs Canvas into Google Tasks: it reads your upcoming and recently-overdue Canvas assignments and creates a dated Google Task for each one that isn't there yet (tagged with the Canvas assignment id so re-runs don't duplicate). A synced task whose assignment Canvas no longer lists as open (submitted, or more than a week overdue) is marked completed, so it stops coming up on calls. This is best-effort — if it fails, the call still goes through on whatever Tasks already hold.
 
 Dialing is one Twilio call create: your number in `To`, the Twilio number in `From`, and the server’s TwiML URL. When you answer, that URL returns TwiML that opens a bidirectional media stream back to the server.
 
