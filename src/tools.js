@@ -1,5 +1,6 @@
 import { checkApply } from "./guard.js";
-import { formatRange, parseClock, resolveDay, WINDOWS, ymdInZone, zonedDateTime } from "./time.js";
+import { formatRange, parseClock, resolveDay, ymdInZone, zonedDateTime } from "./time.js";
+import { rhythmWindows } from "./rhythm.js";
 import { findFreeSlot } from "./slots.js";
 
 export const toolDefinitions = [
@@ -31,7 +32,11 @@ export const toolDefinitions = [
         start: { type: "string", description: "HH:MM in the person's timezone." },
         end: { type: "string", description: "HH:MM in the person's timezone." },
         duration_minutes: { type: "number" },
-        window: { type: "string", enum: ["morning", "afternoon", "evening", "any"] },
+        window: {
+          type: "string",
+          enum: ["morning", "afternoon", "evening", "focus", "any"],
+          description: "Part of their day to search. focus = their best-work hours, for work that needs real concentration.",
+        },
       },
       required: ["action", "title"],
     },
@@ -81,7 +86,7 @@ export const toolDefinitions = [
   },
 ];
 
-export function createTools({ listEvents, createEvent, updateEvent, deleteEvent, listOpenWork, saveMemory, timeZone, now = () => new Date() }) {
+export function createTools({ listEvents, createEvent, updateEvent, deleteEvent, listOpenWork, saveMemory, getRhythm, timeZone, now = () => new Date() }) {
   return {
     definitions: toolDefinitions,
     async execute(name, args, state) {
@@ -89,7 +94,7 @@ export function createTools({ listEvents, createEvent, updateEvent, deleteEvent,
         if (name === "read_week") return await readWeek(listEvents, timeZone);
         if (name === "list_open_work") return { items: await listOpenWork() };
         if (name === "remember") return await rememberFact(args, saveMemory);
-        if (name === "propose_change") return await propose(args, state, { listEvents, timeZone, now });
+        if (name === "propose_change") return await propose(args, state, { listEvents, getRhythm, timeZone, now });
         if (name === "apply_change") {
           return await apply(args, state, { listEvents, createEvent, updateEvent, deleteEvent, timeZone });
         }
@@ -123,7 +128,7 @@ async function readWeek(listEvents, timeZone) {
   };
 }
 
-async function propose(args, state, { listEvents, timeZone, now }) {
+async function propose(args, state, { listEvents, getRhythm, timeZone, now }) {
   const action = args.action;
   if (!["add", "move", "shorten"].includes(action)) {
     return { error: "propose_change only adds, moves, or shortens." };
@@ -159,8 +164,14 @@ async function propose(args, state, { listEvents, timeZone, now }) {
 
   const day = resolveDay(args.day, now(), timeZone);
   if (!day) return { error: "Give a weekday or a YYYY-MM-DD day." };
-  const windowName = WINDOWS[args.window] ? args.window : "any";
-  const [windowStart, windowEnd] = WINDOWS[windowName];
+  // Search inside their own day (wake time, when they fade, best-work hours)
+  // when the profile has it; otherwise the fixed 8 AM to 9 PM defaults.
+  const windows = rhythmWindows(readRhythm(getRhythm));
+  const asked = ["morning", "afternoon", "evening", "focus", "any"].includes(args.window) ? args.window : "any";
+  // No known best-work hours: a focus block can go anywhere in their day.
+  const windowName = asked === "focus" && !windows.focus ? "any" : asked;
+  if (!windows[windowName]) return { error: `No free time ${windowName} on that day.` };
+  const [windowStart, windowEnd] = windows[windowName];
   const startClock = parseClock(args.start);
   const endClock = parseClock(args.end);
   const preferredStart = startClock ? zonedDateTime(day, startClock, timeZone) : null;
@@ -199,6 +210,16 @@ async function propose(args, state, { listEvents, timeZone, now }) {
     end: slot.end.toISOString(),
     say: requested && slot.moved ? `${requested} is not free. ${found} is free.` : found,
   });
+}
+
+function readRhythm(getRhythm) {
+  if (typeof getRhythm !== "function") return {};
+  try {
+    return getRhythm() || {};
+  } catch {
+    // An unreadable profile shouldn't stop scheduling; use the defaults.
+    return {};
+  }
 }
 
 async function apply(args, state, deps) {
