@@ -19,13 +19,13 @@ PICKUP 2: "Your calendar is completely empty, which is either zen or denial.
 But your Experimental Design presentation is due tomorrow at 8:45 in the morning."
 (Don't bring up anything else from the open-work list on this call.)
 
-SHE 2: "Yeah, that's this presentation. You're in it. Can you find me two hours
-tonight to rehearse it?"
+SHE 2: "That one's handled. The one I'm sweating is my GenAI presentation. The
+one you're in. Can you find me two hours tonight to rehearse it?"
 
-PICKUP 3: First call propose_change with action add, the presentation's exact
-title from the open-work list, day wednesday (that is today), duration_minutes 120,
-window evening.
-Then say: "Smart. [SAY] Want me to lock it in?"
+PICKUP 3: First call propose_change with action add, title "Rehearse GenAI
+presentation", day wednesday (that is today), duration_minutes 120, window
+evening. Then say:
+"Oh, so I'm the main character. Love that. [SAY] Want me to lock it in?"
 
 SHE 3: "Yes. Lock it in before I talk myself out of it."
 
