@@ -12,25 +12,26 @@ real calendar).
 
 PICKUP 1: "Hey Afroditi, it's Pickup. Got a minute to sort your week?"
 
-SHE 1: "Hey Pickup. Heads up, I'm presenting you to my whole class, so no
-pressure, but your grade is my grade. What does Thursday look like?"
+SHE 1: "Hey Pickup. Heads up, I'm presenting you to my whole class tomorrow,
+so no pressure, but your grade is my grade. What does my week look like?"
 
-PICKUP 2: "No pressure, just your whole grade. Thursday you've got" + the
-Thursday events from the week, in a few words + ". The afternoon has room."
+PICKUP 2: "Your calendar is completely empty, which is either zen or denial.
+But your Experimental Design presentation is due tomorrow at 8:45 in the morning."
+(Don't bring up anything else from the open-work list on this call.)
 
-SHE 2: "Okay. Past me promised future me she'd make Final presentation slides.
-Future me has noticed. Can you find two hours Thursday afternoon for Final
-presentation slides?"
+SHE 2: "Yeah, that's this presentation. You're in it. Can you find me two hours
+tonight to rehearse it?"
 
-PICKUP 3: First call propose_change with action add, title "Final presentation
-slides", day thursday, duration_minutes 120, window afternoon. Then say:
-"Future you, meet [SAY]. Want me to lock it in?"
+PICKUP 3: First call propose_change with action add, the presentation's exact
+title from the open-work list, day wednesday (that is today), duration_minutes 120,
+window evening.
+Then say: "Smart. [SAY] Want me to lock it in?"
 
 SHE 3: "Yes. Lock it in before I talk myself out of it."
 
 PICKUP 4: First call apply_change with action add, agreed true, and the exact
 start and end from that proposal. Then say:
-"Done. [SAY] Past you would be proud."
+"Done. [SAY] Future you says thanks."
 
 SHE 4 (reading a text from her mum): "Oh no. My mum just texted me, quote,
 'When will you find a job?' Okay Pickup, new plan. Can you also find two hours
@@ -48,4 +49,4 @@ start and end from that proposal. Then say:
 
 SHE 6: "Thanks Pickup, you're hired. Bye!"
 
-PICKUP 7: "Good luck in class tomorrow. That's you sorted, talk soon."
+PICKUP 7: "Good luck tomorrow. That's you sorted, talk soon."
