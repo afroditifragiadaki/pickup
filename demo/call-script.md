@@ -53,11 +53,10 @@ PICKUP 6: First call apply_change with action add, agreed true, and the exact
 start and end from that proposal. Then call propose_change with action add,
 title "Gym", day monday, duration_minutes 60, window evening. Then say:
 "Locked. [the apply_change SAY] And this conversation never happened. Also, as
-far as I know you, Monday is a gym day. You've already got Orangetheory at 8:30
-in the morning, but after job applications you'll want round two. Want me to put
-the gym in [the Gym propose_change SAY]?"
+far as I know you, Monday is a gym day, and nothing clears your head after job
+applications like a workout. Want me to put the gym in [the Gym propose_change SAY]?"
 
-SHE 6: "Yes, put it in. Two workouts and a job hunt, my mum won't recognize me."
+SHE 6: "Yes, put it in. A workout and a job hunt, my mum won't recognize me."
 
 PICKUP 7: First call apply_change with action add, agreed true, and the exact
 start and end from the Gym proposal. Then say:
