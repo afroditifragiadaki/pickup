@@ -21,6 +21,10 @@ The server places the call, bridges the audio, and runs the calendar tools. Grok
 4. Ring yourself: `curl -X POST http://127.0.0.1:3000/call`. The server first syncs your Canvas deadlines into Google Tasks (each as a dated task), then your phone rings; talk through the week and Pickup updates the calendar as you agree to each change.
 5. Each call is logged to `data/calls/<id>.json` — both sides of the transcript, every tool call, and every calendar write.
 
+## Demo mode (for a recorded call)
+
+Set `DEMO_SCRIPT=demo/call-script.md` in `.env` and restart the server. Pickup then follows the lines in that file in order instead of improvising, and always runs the weekly call (never the first-call interview). The tools stay real: `propose_change` picks real free hours and `apply_change` writes to Google Calendar, still only after a yes. Edit the file to change the script. `/health` shows `demo: true` while it is on. Remove the line from `.env` to go back to normal calls.
+
 ## Evaluating calls
 
 `npm run eval` replays every log in `data/calls/` and prints numbers you can quote: how many changes the person agreed to were written with the exact agreed hours, agreed changes that were never written, writes with no detected "yes" before them, writes whose hours differ from the agreed slot, guard refusals, and times Pickup said a change was made right after the write was refused. Add `--json` for machine-readable output, or point it elsewhere (`npm run eval -- eval/fixtures` runs on two sample calls). Agreement is read from the speech-to-text with a phrase matcher, so the report lists every reply to an open offer that it could not classify; check those by hand before quoting the numbers.

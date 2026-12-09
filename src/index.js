@@ -5,6 +5,7 @@ import { WebSocketServer } from "ws";
 import { calendarConfigured, createEvent, deleteEvent, listWeek, updateEvent } from "./calendar.js";
 import { canvasConfigured } from "./canvas.js";
 import { bridgeCall } from "./bridge.js";
+import { loadDemoScript, withDemoScript } from "./demo.js";
 import { config, mediaStreamUrl, missingDialConfig, twimlKey } from "./config.js";
 import { pendingOpenWork } from "./open-work.js";
 import { loadOpenWork, syncCanvasToTasks } from "./tasks.js";
@@ -32,6 +33,7 @@ app.get("/health", (_req, res) => {
     calendar: calendarConfigured(cfg),
     canvas: canvasConfigured(cfg),
     schedule: cfg.callAt || null,
+    demo: Boolean(cfg.demoScriptPath),
     lineBusy,
   });
 });
@@ -111,8 +113,16 @@ wss.on("connection", async (ws) => {
   const profile = loadProfile(cfg);
   // First time out, before we know them, run the get-to-know-you call instead of
   // the weekly sort — the agent learns and fills the profile for every call after.
-  const onboarding = profileThin(profile);
-  const instructions = onboarding
+  // Demo mode (DEMO_SCRIPT) always runs the scripted weekly call, never the
+  // first-call interview.
+  let demoScript = null;
+  try {
+    demoScript = loadDemoScript(cfg.demoScriptPath);
+  } catch (error) {
+    console.error(`demo script not loaded: ${error.message}`);
+  }
+  const onboarding = !demoScript && profileThin(profile);
+  const baseInstructions = onboarding
     ? buildOnboarding({ timeZone: cfg.timeZone, now: new Date(), profile })
     : buildInstructions({
         timeZone: cfg.timeZone,
@@ -122,6 +132,8 @@ wss.on("connection", async (ws) => {
         profile,
         calendarError,
       });
+  const instructions = withDemoScript(baseInstructions, demoScript);
+  if (demoScript) console.log(`demo mode: following ${cfg.demoScriptPath}`);
   if (onboarding) console.log("onboarding call (profile is thin)");
   const tools = createTools({
     listEvents: () => listWeek(cfg),
