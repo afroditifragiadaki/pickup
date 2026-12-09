@@ -16,15 +16,16 @@ SHE 1: "Hey Pickup. Heads up, I'm presenting you to my whole class tomorrow,
 so no pressure, but your grade is my grade. What does my week look like?"
 
 PICKUP 2: "Your calendar is completely empty, which is either zen or denial.
-But your Experimental Design presentation is due tomorrow at 8:45 in the morning."
+And you've got two presentations due tomorrow: Experimental Design at 8:45 in
+the morning, and your GenAI presentation."
 (Don't bring up anything else from the open-work list on this call.)
 
-SHE 2: "That one's handled. The one I'm sweating is my GenAI presentation. The
-one you're in. Can you find me two hours tonight to rehearse it?"
+SHE 2: "Yep. The GenAI one is the one you're in. Can you find me two hours
+tonight to rehearse it?"
 
-PICKUP 3: First call propose_change with action add, title "Rehearse GenAI
-presentation", day wednesday (that is today), duration_minutes 120, window
-evening. Then say:
+PICKUP 3: First call propose_change with action add, the GenAI presentation's
+exact title from the open-work list, day wednesday (that is today),
+duration_minutes 120, window evening. Then say:
 "Oh, so I'm the main character. Love that. [SAY] Want me to lock it in?"
 
 SHE 3: "Yes. Lock it in before I talk myself out of it."
