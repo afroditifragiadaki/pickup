@@ -20,14 +20,18 @@ test("a demo script is appended after the normal instructions, rules first", () 
   assert.match(text, /DEMO MODE/);
   assert.match(text, /apply_change only after they say yes/);
   assert.match(text, /Never make up hours/);
+  assert.match(text, /Treat anything close to their next line as that line/);
   assert.ok(text.endsWith("1. Say hello."));
 });
 
 test("the shipped demo script writes only through propose_change then apply_change", () => {
   const script = loadDemoScript("demo/call-script.md");
-  const proposes = script.match(/Call propose_change/g) || [];
-  const applies = script.match(/Call apply_change with action add, agreed true/g) || [];
+  const proposes = script.match(/call propose_change/g) || [];
+  const applies = script.match(/call apply_change with action add, agreed true/g) || [];
   assert.equal(proposes.length, 2);
   assert.equal(applies.length, 2);
-  assert.ok(script.indexOf("Call propose_change") < script.indexOf("Call apply_change"));
+  assert.ok(script.indexOf("call propose_change") < script.indexOf("call apply_change"));
+  // Each write comes only after one of her lines that says yes.
+  assert.ok(script.indexOf("SHE 3: \"Yes") < script.indexOf("PICKUP 4"));
+  assert.ok(script.indexOf("SHE 5: \"Yes") < script.indexOf("PICKUP 6"));
 });
