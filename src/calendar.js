@@ -102,6 +102,7 @@ function normalize(event, timeZone) {
     start,
     end,
     allDay,
+    transparent: event.transparency === "transparent",
   };
 }
 

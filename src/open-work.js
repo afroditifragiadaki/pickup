@@ -27,15 +27,17 @@ function normalizeTitle(value) {
 // Drop backlog items that already have a matching event on the calendar, so
 // Pickup stops re-pitching work it has already scheduled. The calendar is the
 // source of truth for "handled" — no separate done-list to keep in sync, and an
-// item re-surfaces on its own if its event is later deleted. Matching is by
-// normalized title (exact, or one title contained in the other), because
-// apply_change creates events using the open-work title.
+// item re-surfaces on its own if its event is later deleted. An item counts as
+// scheduled when an event's title is the item's title, or contains it as whole
+// words ("ML: Homework 3 (work block)"). Only that direction: a short event
+// like "Class" must not hide "Read for class". The prompt tells the agent to
+// use the item's exact title when it schedules one, so this match holds.
 export function pendingOpenWork(openWork, events) {
-  const scheduled = (events || []).map((e) => normalizeTitle(e.title)).filter(Boolean);
+  const scheduled = (events || []).map((e) => ` ${normalizeTitle(e.title)} `).filter((s) => s.trim());
   return (openWork || []).filter((item) => {
     const title = normalizeTitle(item.title);
     if (!title) return false;
-    return !scheduled.some((s) => s === title || s.includes(title) || title.includes(s));
+    return !scheduled.some((s) => s.includes(` ${title} `));
   });
 }
 

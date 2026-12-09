@@ -52,23 +52,26 @@ export async function loadOpenWork(cfg) {
 // Fetch Canvas deadlines and create a Google Task for each one that is not there
 // yet, carrying the deadline date. Idempotent: every task made this way is
 // tagged in its notes with the Canvas assignment id ("[canvas#123]"), so
-// re-running never duplicates, and hand-added tasks are left untouched. Returns
-// a count summary; writes need the writable Tasks OAuth scope.
+// re-running never duplicates, and hand-added tasks are left untouched.
+//
+// It also closes the loop the other way: an open synced task whose assignment
+// Canvas no longer lists as open work (it was submitted, or it is past the
+// overdue window) is marked completed, so Pickup stops pitching it. Returns a
+// count summary; writes need the writable Tasks OAuth scope.
 export async function syncCanvasToTasks(cfg, deps = {}) {
-  if (!canvasConfigured(cfg)) return { added: 0, skipped: 0, canvas: 0 };
+  if (!canvasConfigured(cfg)) return { added: 0, skipped: 0, completed: 0, canvas: 0 };
   const now = deps.now || new Date();
   const listDeadlines = deps.listDeadlines || ((c) => listCanvasDeadlines(c, fetch, now));
   const api = deps.tasksApi || google.tasks({ version: "v1", auth: authedClient(cfg) });
   const listId = cfg.tasksListId || "@default";
 
+  // If Canvas can't be read this throws, before anything is completed.
   const deadlines = await listDeadlines(cfg);
-  const existing = await api.tasks.list({
-    tasklist: listId,
-    showCompleted: true,
-    showHidden: true,
-    maxResults: 100,
-  });
-  const seen = new Set((existing.data?.items || []).map((t) => markerOf(t.notes)).filter(Boolean));
+  const existing = await listAllTasks(api, listId);
+  const seen = new Set(existing.map((t) => markerOf(t.notes)).filter(Boolean));
+  const stillOpen = new Set(
+    deadlines.map((item) => (item.canvasId != null ? `canvas#${item.canvasId}` : null)).filter(Boolean),
+  );
 
   let added = 0;
   let skipped = 0;
@@ -82,7 +85,35 @@ export async function syncCanvasToTasks(cfg, deps = {}) {
     seen.add(marker);
     added += 1;
   }
-  return { added, skipped, canvas: deadlines.length };
+
+  let completed = 0;
+  for (const task of existing) {
+    const marker = markerOf(task.notes);
+    if (!marker || !task.id || task.status === "completed" || stillOpen.has(marker)) continue;
+    await api.tasks.patch({ tasklist: listId, task: task.id, requestBody: { status: "completed" } });
+    completed += 1;
+  }
+  return { added, skipped, completed, canvas: deadlines.length };
+}
+
+// Every task on the list, completed and hidden ones included, across pages, so
+// a long list can't hide an old marker and cause a duplicate.
+async function listAllTasks(api, listId) {
+  const out = [];
+  let pageToken;
+  for (let page = 0; page < 20; page += 1) {
+    const res = await api.tasks.list({
+      tasklist: listId,
+      showCompleted: true,
+      showHidden: true,
+      maxResults: 100,
+      ...(pageToken ? { pageToken } : {}),
+    });
+    out.push(...(res.data?.items || []));
+    pageToken = res.data?.nextPageToken;
+    if (!pageToken) break;
+  }
+  return out;
 }
 
 function taskBody(item, marker, timeZone) {
