@@ -40,6 +40,9 @@ export function createTranscript(callSid, dir = "data/calls") {
     note(type) {
       add("note", { type });
     },
+    ended(reason) {
+      add("note", { type: "call-ended", reason: String(reason) });
+    },
     error(message) {
       add("error", { message });
     },
